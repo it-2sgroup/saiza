@@ -87,12 +87,22 @@ export const getTextOverrides = cache(async (): Promise<Record<string, { vi: str
   return map;
 });
 
+const UNSAFE_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+
+// Applies one override onto the dictionary copy. A stale or malformed key
+// (a section removed from the code, a typo, `__proto__`) is skipped instead
+// of throwing: one bad row must never take every public page down.
 function setPath(obj: Record<string, unknown>, path: string[], value: string) {
+  if (path.length === 0 || path.some((seg) => UNSAFE_SEGMENTS.has(seg))) return;
   let node: unknown = obj;
   for (let i = 0; i < path.length - 1; i++) {
+    if (!node || typeof node !== "object" || !Object.hasOwn(node, path[i])) return;
     node = (node as Record<string, unknown>)[path[i]];
   }
-  (node as Record<string, unknown>)[path[path.length - 1]] = value;
+  const last = path[path.length - 1];
+  if (!node || typeof node !== "object" || !Object.hasOwn(node, last)) return;
+  if (typeof (node as Record<string, unknown>)[last] !== "string") return;
+  (node as Record<string, unknown>)[last] = value;
 }
 
 export async function getDictionary(locale: Locale): Promise<Dictionary> {

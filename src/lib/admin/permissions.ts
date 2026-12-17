@@ -14,6 +14,14 @@ export async function canPublish(role: string): Promise<boolean> {
   return resolveRole(role, roles).canManageContent;
 }
 
+// Writing drafts of news and job posts. Publishing stays canPublish; RLS
+// also enforces this, but the action must not rely on RLS alone.
+export async function canDraftContent(role: string): Promise<boolean> {
+  const roles = await getRoles();
+  const caps = resolveRole(role, roles);
+  return caps.canDraftContent || caps.canManageContent;
+}
+
 export async function canDelete(role: string): Promise<boolean> {
   const roles = await getRoles();
   return resolveRole(role, roles).canManageContent;

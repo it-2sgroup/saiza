@@ -5,12 +5,17 @@ import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditLog } from "@/lib/admin/audit";
+import { isValidGroupPrefix, isValidTextKey, textKeysForPrefixCheck } from "@/lib/admin/contentKeys";
 
 export type TextGroupFormState = { error: string | null; success: boolean };
 
 export async function saveTextGroup(keys: string[], _prev: TextGroupFormState, formData: FormData): Promise<TextGroupFormState> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện.", success: false };
+
+  if (!Array.isArray(keys) || keys.length === 0 || keys.length > 500 || !keys.every(isValidTextKey)) {
+    return { error: "Nội dung không hợp lệ, tải lại trang rồi thử lại.", success: false };
+  }
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
@@ -41,6 +46,7 @@ export async function saveTextGroup(keys: string[], _prev: TextGroupFormState, f
 export async function resetTextGroup(prefix: string): Promise<{ error: string | null }> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện." };
+  if (!isValidGroupPrefix(prefix, textKeysForPrefixCheck())) return { error: "Nhóm nội dung không hợp lệ." };
 
   const admin = createAdminClient();
   const { error } = await admin.from("site_text").delete().like("key", `${prefix}.%`);

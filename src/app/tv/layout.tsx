@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 
-// Layout gốc tối thiểu cho /tv — trang này chỉ redirect() ngay lập tức,
-// không có nội dung hiển thị, nên không cần import CSS gì (kể cả
-// display.css của nhánh /display/*).
+// Layout gốc tối thiểu cho /tv — chỉ có ô nhập mã (style inline cho trình
+// duyệt TV đời cũ), nên không import CSS nào (kể cả display.css của /display/*).
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };

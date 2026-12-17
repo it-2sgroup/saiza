@@ -58,7 +58,8 @@ export function DisplayOrders({
 }: {
   initialStats: OrderCounts;
   initialOrders: OrderListItem[];
-  token: string;
+  /** Null when the TV is unlocked by cookie (see /tv): the fetch sends it. */
+  token: string | null;
 }) {
   const [stats, setStats] = useState(initialStats);
   const [orders, setOrders] = useState(initialOrders);
@@ -75,7 +76,8 @@ export function DisplayOrders({
 
     async function tick() {
       try {
-        const res = await fetch(`/api/display/don-hang?token=${encodeURIComponent(token)}&limit=${PAGE_SIZE}`);
+        const tokenParam = token ? `token=${encodeURIComponent(token)}&` : "";
+        const res = await fetch(`/api/display/don-hang?${tokenParam}limit=${PAGE_SIZE}`, { credentials: "same-origin" });
         const json = await res.json();
         if (cancelled || !res.ok || !json.ok) {
           if (!cancelled) setConnStatus("err");

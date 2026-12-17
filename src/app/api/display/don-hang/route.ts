@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isValidDisplayToken } from "@/lib/admin/displayToken";
+import { hasDisplayAccess } from "@/lib/admin/displayToken";
 import { getOrderList, getOrderStats, ZENSIP_SHOP_ID } from "@/lib/admin/tiktokOrders";
 
 /**
@@ -13,12 +13,12 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
-  if (!isValidDisplayToken(token)) {
+  if (!(await hasDisplayAccess(token))) {
     return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
   }
 
   const limitParam = Number(url.searchParams.get("limit"));
-  const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 500) : 50;
+  const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 50;
 
   try {
     const [stats, orders] = await Promise.all([

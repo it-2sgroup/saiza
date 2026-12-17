@@ -9,6 +9,9 @@ export type LoginState = { error: string | null };
 
 const MAX_FAILED_ATTEMPTS = 5;
 const WINDOW_MINUTES = 15;
+// A second limit per account, whatever the IP: rotating IPs must not give an
+// attacker unlimited guesses at one person's password.
+const MAX_FAILED_PER_ACCOUNT = 20;
 
 export async function login(_prevState: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get("email") ?? "")
@@ -23,7 +26,10 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   const ip = await getClientIp();
   const rateLimitKey = `${email}:${ip}`;
 
-  if (await isRateLimited("login_fail", rateLimitKey, MAX_FAILED_ATTEMPTS, WINDOW_MINUTES)) {
+  if (
+    (await isRateLimited("login_fail", rateLimitKey, MAX_FAILED_ATTEMPTS, WINDOW_MINUTES)) ||
+    (await isRateLimited("login_fail_account", email, MAX_FAILED_PER_ACCOUNT, WINDOW_MINUTES))
+  ) {
     return { error: "Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút." };
   }
 
@@ -32,6 +38,7 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
 
   if (error) {
     await recordEvent("login_fail", rateLimitKey);
+    await recordEvent("login_fail_account", email);
     await recordAuditLog({ action: "login_failed", metadata: { email, ip } });
     return { error: "Email hoặc mật khẩu không đúng." };
   }

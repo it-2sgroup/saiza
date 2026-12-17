@@ -4,11 +4,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canPublish, canDelete } from "@/lib/admin/permissions";
+import { canPublish, canDelete, canDraftContent } from "@/lib/admin/permissions";
 import { uniqueSlug } from "@/lib/admin/slug";
 import { recordAuditLog } from "@/lib/admin/audit";
 
 export type NewsFormState = { error: string | null };
+
+// Cover images are rendered on the public site: only absolute https URLs.
+function safeImageUrl(value: string): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value).protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 function readFields(formData: FormData) {
   return {
@@ -16,7 +26,7 @@ function readFields(formData: FormData) {
     excerpt: String(formData.get("excerpt") ?? "").trim(),
     body: String(formData.get("body") ?? "").trim(),
     tag: String(formData.get("tag") ?? "").trim() || null,
-    cover_image: String(formData.get("cover_image") ?? "").trim() || null,
+    cover_image: safeImageUrl(String(formData.get("cover_image") ?? "").trim()),
     wantsPublish: formData.get("publish") === "on",
   };
 }
@@ -24,6 +34,7 @@ function readFields(formData: FormData) {
 export async function createNewsPost(_prev: NewsFormState, formData: FormData): Promise<NewsFormState> {
   const profile = await getCurrentProfile();
   if (!profile) return { error: "Bạn cần đăng nhập lại." };
+  if (!(await canDraftContent(profile.role))) return { error: "Bạn không có quyền thực hiện." };
 
   const { title, excerpt, body, tag, cover_image, wantsPublish } = readFields(formData);
   if (!title) return { error: "Cần có tiêu đề." };
@@ -53,6 +64,7 @@ export async function createNewsPost(_prev: NewsFormState, formData: FormData): 
 export async function updateNewsPost(id: string, _prev: NewsFormState, formData: FormData): Promise<NewsFormState> {
   const profile = await getCurrentProfile();
   if (!profile) return { error: "Bạn cần đăng nhập lại." };
+  if (!(await canDraftContent(profile.role))) return { error: "Bạn không có quyền thực hiện." };
 
   const { title, excerpt, body, tag, cover_image, wantsPublish } = readFields(formData);
   if (!title) return { error: "Cần có tiêu đề." };

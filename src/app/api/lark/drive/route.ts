@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canAccessLark } from "@/lib/admin/permissions";
+import { canAccessLark, canManageAnyLarkDoc } from "@/lib/admin/permissions";
 import { getAppRootFolderToken, getLarkApps } from "@/lib/lark/client";
 import { listFolderContentsCached } from "@/lib/lark/driveCache";
-import { addFoldersToCache } from "@/lib/lark/folders";
+import { addFoldersToCache, isWithinSubtree, listLarkFolderTree } from "@/lib/lark/folders";
+import { getPersonalFolderToken } from "@/lib/lark/personalFolders";
 import {
   getTrashFolderTokenIfExists,
   TRASH_FOLDER_NAME,
@@ -46,7 +47,35 @@ export async function GET(request: Request) {
   const isPrefetch = url.searchParams.get("prefetch") === "1";
 
   try {
-    const folderToken = requested || (await getAppRootFolderToken(appKey));
+    // A role without org-wide Lark rights is confined to its own personal
+    // folder for browsing too, not only for create/move: the bot's tenant
+    // token can read the whole company Drive, so an unchecked `folder`
+    // parameter would list any folder in the company.
+    let folderToken: string;
+    if (await canManageAnyLarkDoc(profile.role)) {
+      folderToken = requested || (await getAppRootFolderToken(appKey));
+    } else {
+      const personal = await getPersonalFolderToken(profile.id, appKey);
+      if (!personal) {
+        return NextResponse.json(
+          { error: "Bạn chưa có thư mục cá nhân trên Lark. Nhờ quản trị viên bấm \"Đồng bộ nhân viên Lark\"." },
+          { status: 403 },
+        );
+      }
+      if (!requested || requested === personal) {
+        folderToken = personal;
+      } else {
+        const root = await getAppRootFolderToken(appKey);
+        const tree = await listLarkFolderTree(root, "", appKey);
+        if (!isWithinSubtree(tree, requested, personal)) {
+          return NextResponse.json(
+            { error: "Bạn chỉ xem được thư mục cá nhân của mình." },
+            { status: 403 },
+          );
+        }
+        folderToken = requested;
+      }
+    }
     const rawItems = await listFolderContentsCached(folderToken, appKey, {
       warmChildren: !isPrefetch,
     });

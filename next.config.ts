@@ -12,9 +12,9 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
-      // Avatar uploads are capped at 2MB in the app; leave headroom for
-      // multipart/form-data boundary overhead on top of that.
-      bodySizeLimit: "3mb",
+      // Site images are capped at 5MB and avatars at 2MB in the app; leave
+      // headroom for multipart/form-data boundary overhead on top of that.
+      bodySizeLimit: "6mb",
     },
   },
   images: {

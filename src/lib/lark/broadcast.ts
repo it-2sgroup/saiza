@@ -15,7 +15,12 @@ export async function notifyLarkChanged(appKey: string): Promise<void> {
     // Sending before subscribing uses a plain HTTP request under the hood
     // (per Supabase's Broadcast docs) — no persistent socket to manage from
     // a serverless Server Action.
-    await admin.channel(`lark-sync:${appKey}`).send({
+    // Private channel: only signed-in staff with can_access_lark may
+    // receive it and nobody but the server may send (migration 0025's
+    // policies on realtime.messages). On the old public channel anyone with
+    // the publishable key could send "changed" and make every open admin tab
+    // reload in a loop.
+    await admin.channel(`lark-sync:${appKey}`, { config: { private: true } }).send({
       type: "broadcast",
       event: "changed",
       payload: {},

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canPublish, canDelete } from "@/lib/admin/permissions";
+import { canPublish, canDelete, canDraftContent } from "@/lib/admin/permissions";
 import { uniqueSlug } from "@/lib/admin/slug";
 import { recordAuditLog } from "@/lib/admin/audit";
 
@@ -27,6 +27,7 @@ function readFields(formData: FormData) {
 export async function createJobPost(_prev: JobFormState, formData: FormData): Promise<JobFormState> {
   const profile = await getCurrentProfile();
   if (!profile) return { error: "Bạn cần đăng nhập lại." };
+  if (!(await canDraftContent(profile.role))) return { error: "Bạn không có quyền thực hiện." };
 
   const fields = readFields(formData);
   if (!fields.title) return { error: "Cần có tên vị trí tuyển dụng." };
@@ -59,6 +60,7 @@ export async function createJobPost(_prev: JobFormState, formData: FormData): Pr
 export async function updateJobPost(id: string, _prev: JobFormState, formData: FormData): Promise<JobFormState> {
   const profile = await getCurrentProfile();
   if (!profile) return { error: "Bạn cần đăng nhập lại." };
+  if (!(await canDraftContent(profile.role))) return { error: "Bạn không có quyền thực hiện." };
 
   const fields = readFields(formData);
   if (!fields.title) return { error: "Cần có tên vị trí tuyển dụng." };
