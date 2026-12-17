@@ -21,3 +21,13 @@ export const realStats: RealStat[] = [
   { id: "lives", target: 34454, decimals: 0, grouped: true },
   { id: "creators", target: 9083, decimals: 0, grouped: true },
 ];
+
+/** "443.578" in Vietnamese, "443,578" in English; "64,6" / "64.6" for decimals. */
+export function formatStat(value: number, decimals: number, grouped: boolean, locale: "vi" | "en"): string {
+  const fixed = value.toFixed(decimals);
+  const [intPart, decPart] = fixed.split(".");
+  const groupSep = locale === "vi" ? "." : ",";
+  const decSep = locale === "vi" ? "," : ".";
+  const int = grouped ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, groupSep) : intPart;
+  return decPart ? `${int}${decSep}${decPart}` : int;
+}

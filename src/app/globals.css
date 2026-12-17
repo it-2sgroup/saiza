@@ -319,3 +319,304 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   PUBLIC SITE DESIGN SYSTEM ("sạch thấy được")
+   Scoped to <body class="site-theme"> in app/(site)/layout.tsx so the admin
+   (which shares this stylesheet and the :root palette above) is untouched.
+   Every public component uses these tokens; no ad-hoc colours or shadows.
+
+   Contrast (WCAG 2.1, measured on the values below):
+     ink   #16213e on paper  #faf9f6 → 15.1:1   body text, headings
+     ink-2 #46546f on sunken #f2f1ec →  6.7:1   secondary text
+     accent #0b6bcb, white text      →  5.3:1   buttons / links (AA)
+     accent on wash #e8f2fb          →  4.7:1
+     room colours on their soft tint → ≥ 4.6:1  (bento labels)
+   ========================================================================== */
+
+.site-theme {
+  --color-ink: #16213e; /* navy sampled from the logo: text, footer */
+  --color-ink-2: #46546f;
+  --color-paper: #faf9f6; /* warm white page */
+  --color-card: #ffffff;
+  --color-sunken: #f2f1ec; /* very light warm grey bands */
+  --color-wash: #e8f2fb; /* water tint */
+  --color-accent: #0b6bcb; /* water blue — the one action colour */
+  --color-accent-strong: #0a56a6;
+  --color-accent-2: #2e9bea; /* decorative only (icons, rings) */
+  --color-highlight: #f88aaf;
+  --color-line: rgba(22, 33, 62, 0.12);
+  --color-line-strong: rgba(22, 33, 62, 0.24);
+  --color-navy-deep: #0f1830;
+  --color-danger: #b42318;
+  --color-success: #157338;
+  /* One colour per room of the house (shop by room) */
+  --color-room-laundry: #6d28d9;
+  --color-room-laundry-soft: #efe9fc;
+  --color-room-bathroom: #0e7490;
+  --color-room-bathroom-soft: #e0f3f6;
+  --color-room-kitchen: #b03c0c;
+  --color-room-kitchen-soft: #fdeee4;
+  --color-room-home: #157338;
+  --color-room-home-soft: #e4f4e9;
+
+  font-family: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+@theme inline {
+  --color-sunken: var(--color-sunken);
+  --color-accent-strong: var(--color-accent-strong);
+  --color-line-strong: var(--color-line-strong);
+  --color-navy-deep: var(--color-navy-deep);
+  --color-danger: var(--color-danger);
+  --color-success: var(--color-success);
+  --color-room-laundry: var(--color-room-laundry);
+  --color-room-laundry-soft: var(--color-room-laundry-soft);
+  --color-room-bathroom: var(--color-room-bathroom);
+  --color-room-bathroom-soft: var(--color-room-bathroom-soft);
+  --color-room-kitchen: var(--color-room-kitchen);
+  --color-room-kitchen-soft: var(--color-room-kitchen-soft);
+  --color-room-home: var(--color-room-home);
+  --color-room-home-soft: var(--color-room-home-soft);
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme {
+  /* Type scale — fluid between 360 px and 1440 px viewports */
+  --text-display: clamp(2.5rem, 1.6rem + 4vw, 5rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+  --text-h1: clamp(2.125rem, 1.6rem + 2.3vw, 3.5rem);
+  --text-h1--line-height: 1.08;
+  --text-h1--letter-spacing: -0.03em;
+  --text-h2: clamp(1.75rem, 1.35rem + 1.75vw, 2.75rem);
+  --text-h2--line-height: 1.12;
+  --text-h2--letter-spacing: -0.025em;
+  --text-h3: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
+  --text-h3--line-height: 1.3;
+  --text-h3--letter-spacing: -0.01em;
+  --text-lead: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+  --text-lead--line-height: 1.65;
+  --text-body: 1rem;
+  --text-body--line-height: 1.7;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.55;
+  --text-eyebrow: 0.75rem;
+  --text-eyebrow--line-height: 1.2;
+  --text-eyebrow--letter-spacing: 0.16em;
+
+  /* Spacing */
+  --spacing-section: clamp(4rem, 2.8rem + 4.5vw, 7.5rem);
+  --spacing-gutter: clamp(1rem, 0.55rem + 2vw, 2rem);
+  --container-site: 80rem;
+
+  /* Radius */
+  --radius-tile: 1.25rem;
+  --radius-panel: 2rem;
+
+  /* Elevation */
+  --shadow-soft: 0 1px 2px rgb(22 33 62 / 0.04), 0 8px 24px -10px rgb(22 33 62 / 0.12);
+  --shadow-lift: 0 2px 6px rgb(22 33 62 / 0.05), 0 24px 48px -18px rgb(22 33 62 / 0.26);
+  --shadow-float: 0 14px 34px -8px rgb(15 24 48 / 0.38);
+
+  /* Easing */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-shine: shine 5.5s var(--ease-out-quart) 0.6s infinite;
+  --animate-draw: draw 1.1s var(--ease-out-quart) 0.35s both;
+  --animate-photo-in: photoIn 1.2s var(--ease-out-quart) both;
+  --animate-fade-in: fadeIn 0.6s var(--ease-out-quart) both;
+}
+
+.site-theme :focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+}
+.site-theme .focus-on-dark:focus-visible,
+.site-theme .focus-on-dark :focus-visible {
+  outline-color: #ffffff;
+}
+
+.site-theme ::selection {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+/* Long product names and URLs must never push the page wider than the phone. */
+.site-theme h1,
+.site-theme h2,
+.site-theme h3,
+.site-theme p,
+.site-theme li {
+  overflow-wrap: break-word;
+}
+
+@keyframes shine {
+  0%,
+  70% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -20% 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes photoIn {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Scroll-driven reveal. Content is fully visible by default; only browsers
+   that support view timelines, and only for visitors who did not ask for
+   reduced motion, get the fade-up. No JavaScript involved. */
+@keyframes revealIn {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: revealIn linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    .reveal-stagger > * {
+      animation: revealIn linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+    .parallax-soft {
+      animation: parallaxSoft linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+  }
+}
+
+@keyframes parallaxSoft {
+  from {
+    transform: translateY(-4%) scale(1.08);
+  }
+  to {
+    transform: translateY(4%) scale(1.08);
+  }
+}
+
+/* Shared-element morph (product card image → product detail hero). */
+::view-transition-group(.product-morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+}
+::view-transition-image-pair(.product-morph) {
+  animation-name: viaBlur;
+}
+@keyframes viaBlur {
+  30% {
+    filter: blur(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Before/after slider: the native range input is the whole control (keyboard,
+   pointer, touch, screen readers); it is stretched over the photos and made
+   transparent, and the visible handle follows its value. */
+.ba-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.ba-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+.ba-range::-moz-range-track {
+  height: 100%;
+  background: transparent;
+}
+.ba-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 48px;
+  height: 100%;
+  background: transparent;
+  border: 0;
+}
+.ba-range::-moz-range-thumb {
+  width: 48px;
+  height: 100%;
+  background: transparent;
+  border: 0;
+}
+.ba-range:focus-visible {
+  outline: none;
+}
+.ba-frame:has(.ba-range:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
+/* Header gains its border and shadow as the page scrolls — CSS only. */
+@keyframes headerElevate {
+  from {
+    border-color: transparent;
+    box-shadow: none;
+  }
+  to {
+    border-color: var(--color-line);
+    box-shadow: var(--shadow-soft);
+  }
+}
+.site-header {
+  border-bottom: 1px solid var(--color-line);
+}
+@supports (animation-timeline: scroll()) {
+  .site-header {
+    animation: headerElevate linear both;
+    animation-timeline: scroll();
+    animation-range: 0 96px;
+  }
+}

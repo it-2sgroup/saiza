@@ -1,24 +1,25 @@
-"use client";
-
 import Link from "next/link";
-import { useLanguage } from "@/lib/i18n/LanguageProvider";
 import { Container } from "@/components/ui/Container";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { WaveDivider } from "@/components/ui/WaveDivider";
 import { ScratchCard } from "@/components/campaigns/ScratchCard";
 import { RulesAccordion } from "@/components/campaigns/RulesAccordion";
+import { buttonClasses } from "@/components/ui/Button";
 import { formatVnd, type PublicCampaign, type CampaignStatus } from "@/lib/content/campaigns";
+import type { Dictionary, Locale } from "@/lib/i18n/types";
 
 const RULES_ANCHOR = "the-le";
 
-// Lớp nền của hero và của section giải thưởng dùng chung một bảng màu, nên
-// nút CTA ngoài (link TikTok Shop) phải tự dựng class thay vì dùng LinkButton:
-// LinkButton bọc next/link nên không mở tab mới được.
-const CTA_BASE =
-  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-7 py-[15px] text-[15px] font-semibold whitespace-nowrap transition-all duration-300 hover:-translate-y-[3px] active:translate-y-0 active:scale-[0.97]";
-
-export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }) {
-  const { t, locale } = useLanguage();
+// Server Component: only ScratchCard and RulesAccordion (interactive leaves)
+// run in the browser. Text comes from the server-side dictionary.
+export function CampaignDetailContent({
+  campaign,
+  t,
+  locale,
+}: {
+  campaign: PublicCampaign;
+  t: Dictionary;
+  locale: Locale;
+}) {
   const c = campaign;
 
   const name = c.name[locale];
@@ -36,12 +37,12 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
   return (
     <>
       {/* ——— Hero ——— */}
-      <section className="relative overflow-hidden bg-ink pt-32 pb-20 text-white">
+      <section className="focus-on-dark relative overflow-hidden bg-ink pt-10 pb-20 text-white sm:pt-14">
         <Glow />
         <Container className="relative">
           <Link
             href="/hoat-dong"
-            className="inline-flex items-center gap-2 text-[13.5px] font-medium text-white/55 transition-colors duration-200 hover:text-white"
+            className="inline-flex min-h-11 items-center gap-2 text-small font-medium text-white/75 transition-colors duration-200 hover:text-white"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m15 18-6-6 6-6" />
@@ -51,21 +52,21 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
 
           <div className="mt-7 grid items-center gap-14 lg:grid-cols-[1fr_auto]">
             <div className="flex max-w-[640px] flex-col items-start gap-6">
-              <StatusPill status={c.status} />
+              <StatusPill status={c.status} t={t} />
 
               <div className="flex flex-col gap-4">
                 <span className="text-xs font-semibold tracking-[0.18em] text-accent-2 uppercase">
                   {c.eyebrow[locale]}
                 </span>
-                <h1 className="text-[clamp(36px,5vw,62px)] leading-[1.04] font-medium tracking-[-0.03em]">
+                <h1 className="font-display text-h1 font-semibold text-balance">
                   {nameHead}
                   {showAccent && (
-                    <span className="bg-gradient-to-r from-[#8fd0ff] to-[#f88aaf] bg-clip-text text-transparent">
+                    <span className="bg-gradient-to-r from-wash to-highlight bg-clip-text text-transparent">
                       {accent}
                     </span>
                   )}
                 </h1>
-                <p className="max-w-[560px] text-[16.5px] leading-[1.8] text-white/65">
+                <p className="max-w-[560px] text-lead text-white/78">
                   {c.tagline[locale]}
                 </p>
               </div>
@@ -83,14 +84,14 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
                   href={c.productUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`${CTA_BASE} bg-white text-ink hover:bg-[#D7E3F5]`}
+                  className={buttonClasses({ variant: "light", size: "lg" })}
                 >
                   {t.campaignPage.ctaBuy}
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M7 17 17 7M9 7h8v8" />
                   </svg>
                 </a>
-                <a href={`#${RULES_ANCHOR}`} className={`${CTA_BASE} border border-white/45 text-white hover:border-white hover:bg-white/10`}>
+                <a href={`#${RULES_ANCHOR}`} className={buttonClasses({ variant: "outlineLight", size: "lg" })}>
                   {t.campaignPage.ctaRules}
                 </a>
               </div>
@@ -112,10 +113,8 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
         </Container>
       </section>
 
-      <WaveDivider topClassName="bg-ink" fill="var(--color-paper)" />
-
       {/* ——— Thông tin then chốt ——— */}
-      <Container className="pt-4 pb-20">
+      <Container className="-mt-10 pb-20">
         <div className="grid gap-4 sm:grid-cols-3">
           <FactCard label={t.campaignPage.periodLabel} value={c.period[locale]} icon="calendar" />
           <FactCard label={t.campaignPage.redeemLabel} value={c.redeemWindow[locale]} icon="clock" />
@@ -128,7 +127,6 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
         <SectionHeading
           eyebrow={t.campaignPage.stepsEyebrow}
           title={t.campaignPage.stepsTitle}
-          size="md"
           className="mb-12"
         />
         <ol className="relative grid gap-y-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-x-6">
@@ -160,7 +158,6 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
           <SectionHeading
             eyebrow={t.campaignPage.prizesEyebrow}
             title={t.campaignPage.prizesTitle}
-            size="md"
             className="mb-12"
           />
 
@@ -169,12 +166,12 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
               <div className="relative flex flex-col justify-between gap-8 overflow-hidden rounded-card bg-ink p-9 text-white">
                 <Glow subtle />
                 <div className="relative flex items-center gap-2.5">
-                  <span className="rounded-full bg-[#f88aaf] px-3 py-1 text-[11px] font-semibold tracking-[0.1em] text-ink uppercase">
+                  <span className="rounded-full bg-highlight px-3 py-1 text-[11px] font-semibold tracking-[0.1em] text-ink uppercase">
                     {t.campaignPage.prizeTopBadge}
                   </span>
                 </div>
                 <div className="relative flex flex-col gap-3">
-                  <span className="bg-gradient-to-r from-white via-[#bcdcff] to-[#f88aaf] bg-clip-text text-[clamp(52px,7vw,84px)] leading-[0.95] font-semibold tracking-[-0.04em] text-transparent">
+                  <span className="bg-gradient-to-r from-white via-wash to-highlight bg-clip-text text-[clamp(52px,7vw,84px)] leading-[0.95] font-semibold tracking-[-0.04em] text-transparent">
                     {formatVnd(topPrize.amount ?? 0)}đ
                   </span>
                   <span className="text-[14.5px] leading-[1.7] text-white/60">
@@ -212,7 +209,6 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
           eyebrow={t.campaignPage.comboEyebrow}
           title={t.campaignPage.comboTitle}
           subtitle={c.comboNote[locale]}
-          size="md"
           className="mb-12"
         />
         <div className="grid gap-5 sm:grid-cols-3">
@@ -256,7 +252,7 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
             href={c.productUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`${CTA_BASE} bg-ink text-white hover:bg-accent`}
+            className={buttonClasses({ variant: "dark", size: "lg" })}
           >
             {t.campaignPage.ctaBuy}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -273,7 +269,6 @@ export function CampaignDetailContent({ campaign }: { campaign: PublicCampaign }
             eyebrow={t.campaignPage.rulesEyebrow}
             title={t.campaignPage.rulesTitle}
             subtitle={t.campaignPage.rulesSubtitle}
-            size="md"
             className="mb-10"
           />
           <RulesAccordion
@@ -303,7 +298,7 @@ function Glow({ subtle = false }: { subtle?: boolean }) {
         }`}
       />
       <span
-        className={`absolute -right-24 -bottom-32 h-[380px] w-[380px] rounded-full bg-[#f88aaf]/15 blur-[110px] ${
+        className={`absolute -right-24 -bottom-32 h-[380px] w-[380px] rounded-full bg-highlight/15 blur-[110px] ${
           subtle ? "opacity-50" : ""
         }`}
       />
@@ -311,8 +306,7 @@ function Glow({ subtle = false }: { subtle?: boolean }) {
   );
 }
 
-function StatusPill({ status }: { status: CampaignStatus }) {
-  const { t } = useLanguage();
+function StatusPill({ status, t }: { status: CampaignStatus; t: Dictionary }) {
   const label =
     status === "running"
       ? t.activitiesPage.statusRunning
@@ -322,7 +316,7 @@ function StatusPill({ status }: { status: CampaignStatus }) {
 
   if (status !== "running") {
     return (
-      <span className="rounded-full border border-white/20 px-3.5 py-1.5 text-[12.5px] font-semibold text-white/60">
+      <span className="rounded-full border border-white/25 px-3.5 py-1.5 text-[12.5px] font-semibold text-white/75">
         {label}
       </span>
     );
@@ -342,7 +336,7 @@ function StatusPill({ status }: { status: CampaignStatus }) {
 function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-2xl border border-white/12 bg-white/[0.06] px-5 py-3.5 backdrop-blur-sm">
-      <span className="text-[11.5px] font-medium tracking-[0.1em] text-white/45 uppercase">{label}</span>
+      <span className="text-[11.5px] font-medium tracking-[0.1em] text-white/70 uppercase">{label}</span>
       <span className="text-[19px] font-semibold tracking-[-0.02em]">{value}</span>
     </div>
   );
@@ -379,7 +373,7 @@ function FactCard({
   icon: keyof typeof FACT_ICONS;
 }) {
   return (
-    <div className="flex items-start gap-4 rounded-card border border-line bg-card p-6">
+    <div className="flex items-start gap-4 rounded-card border border-line bg-card p-6 shadow-soft">
       <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-wash text-accent">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           {FACT_ICONS[icon]}

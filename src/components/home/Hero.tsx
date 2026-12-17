@@ -1,141 +1,111 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import { useLanguage } from "@/lib/i18n/LanguageProvider";
+import Link from "next/link";
+import { Container } from "@/components/ui/Container";
 import { LinkButton } from "@/components/ui/Button";
-import { HERO_SLIDES as DEFAULT_HERO_SLIDES, type HeroSlide } from "@/lib/data/hero";
+import { Icon } from "@/components/ui/Icon";
+import { heroSlideAlt, type HeroSlide } from "@/lib/data/hero";
+import type { Dictionary } from "@/lib/i18n/types";
+import type { SiteConfig } from "@/lib/content/site-config";
+import { HeroSlides } from "./HeroSlides";
 
-const ROTATE_INTERVAL_MS = 4800;
-
-export function Hero({ slides = DEFAULT_HERO_SLIDES }: { slides?: HeroSlide[] }) {
-  const { t, locale } = useLanguage();
-  const [activeIdx, setActiveIdx] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) return;
-    timerRef.current = setInterval(() => {
-      setActiveIdx((idx) => (idx + 1) % slides.length);
-    }, ROTATE_INTERVAL_MS);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [slides.length]);
-
-  const isBrightSlide = slides[activeIdx].bright;
-
-  const beforeWords = t.home.hero.titleBefore.split(" ");
-  const afterWords = t.home.hero.titleAfter.split(" ");
-  const allWords = [...beforeWords, { accent: t.home.hero.titleAccent }, ...afterWords] as (
-    | string
-    | { accent: string }
-  )[];
+// Editorial split hero: the promise is plain server-rendered text (visible at
+// first paint — it is the LCP element on phones), the photos sit in their own
+// frame beside it. Several campaign banners have text baked into the picture,
+// so nothing is ever laid over the photo.
+export function Hero({ t, slides, config }: { t: Dictionary; slides: HeroSlide[]; config: SiteConfig }) {
+  const hero = t.home.hero;
+  const shops = [
+    { name: "Shopee", href: config.shopeeUrl },
+    { name: "TikTok Shop", href: config.tiktokShopUrl },
+    { name: "Lazada", href: config.lazadaUrl },
+  ].filter((s) => s.href);
 
   return (
-    <section className="relative flex h-screen min-h-[640px] items-center overflow-hidden bg-ink">
-      {slides.map((slide, idx) => (
-        <Image
-          key={slide.src}
-          src={slide.src}
-          alt="SAIZA"
-          fill
-          priority={idx === 0}
-          className="animate-kenburns object-cover transition-opacity duration-[1.5s] ease-in-out"
-          style={{ opacity: idx === activeIdx ? 1 : 0 }}
-        />
-      ))}
-      <div className="absolute inset-0 bg-[linear-gradient(100deg,rgba(9,26,27,0.90)_0%,rgba(9,26,27,0.66)_42%,rgba(9,26,27,0.18)_100%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-[45%] bg-[linear-gradient(to_top,rgba(9,26,27,0.75),transparent)]" />
-      {isBrightSlide && <div className="absolute inset-0 bg-ink/50" aria-hidden="true" />}
-
-      <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-col gap-6.5 px-8 text-white">
-        <span className="animate-soft-in inline-flex items-center gap-3 text-xs font-semibold tracking-[0.18em] text-white/82 uppercase">
-          <span className="animate-line-grow h-px bg-white/70 [animation-delay:0.25s]" />
-          {t.home.hero.eyebrow}
-        </span>
-
-        <h1 className="max-w-[16ch] text-[clamp(44px,6vw,88px)] leading-[1.12] font-medium tracking-[-0.03em] text-pretty">
-          {allWords.map((word, i) => {
-            const isAccent = typeof word !== "string";
-            const delay = `${0.15 + i * 0.12}s`;
-            return (
-              <span key={i} className="animate-word-up inline-block" style={{ animationDelay: delay }}>
-                {isAccent ? (
-                  <span className="text-[#8FB0F0] italic">{word.accent}</span>
-                ) : (
-                  word
-                )}
-              </span>
-            );
-          }).reduce((acc, el, i) => {
-            if (i > 0) acc.push(" ");
-            acc.push(el);
-            return acc;
-          }, [] as React.ReactNode[])}
-        </h1>
-
-        <p className="animate-soft-in max-w-[540px] text-[17.5px] leading-[1.7] text-white/78 text-pretty [animation-delay:1.15s]">
-          {t.home.hero.subtitle}
-        </p>
-
-        <div className="animate-soft-in flex flex-wrap items-center gap-3.5 [animation-delay:1.3s]">
-          <LinkButton href="/san-pham" variant="light">
-            {t.home.hero.ctaPrimary}
-          </LinkButton>
-          <LinkButton href="/doi-tac-dai-ly" variant="outline">
-            {t.home.hero.ctaSecondary}
-          </LinkButton>
-          <span className="ml-1.5 text-[13px] text-white/62">{t.home.hero.marketplaceNote}</span>
-        </div>
-
-        <div className="animate-soft-in flex gap-2.5 [animation-delay:1.45s]">
-          {slides.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              aria-label={`Slide ${idx + 1}`}
-              aria-current={idx === activeIdx}
-              onClick={() => setActiveIdx(idx)}
-              className="flex items-center justify-center p-2.5"
-            >
-              <span
-                className={`block h-2 rounded-full transition-all duration-300 ${
-                  idx === activeIdx ? "w-5.5 bg-white" : "w-2 bg-white/55"
-                }`}
-              />
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <section aria-labelledby="hero-title" className="relative overflow-hidden">
       <div
-        className="animate-soft-in absolute top-32 right-8 z-10 hidden w-44 flex-col gap-1 rounded-3xl border border-white/25 bg-white/10 p-5 text-white shadow-[0_20px_50px_rgba(9,26,27,0.35)] backdrop-blur-xl [animation-delay:1.6s] lg:flex"
         aria-hidden="true"
-      >
-        <span className="text-[40px] leading-none font-semibold tracking-[-0.02em]">
-          {locale === "vi" ? "99,99%" : "99.99%"}
-        </span>
-        <span className="text-[13px] leading-snug text-white/70">{t.home.hero.antibacterialBadge}</span>
-      </div>
+        className="pointer-events-none absolute -top-40 right-[-10%] h-[36rem] w-[36rem] rounded-full bg-wash blur-3xl"
+      />
+      <Container className="relative grid items-center gap-10 pt-6 pb-section sm:pt-10 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] lg:gap-14 lg:pt-14">
+        <div className="flex flex-col gap-6">
+          <span className="inline-flex items-center gap-3 text-eyebrow font-semibold text-accent uppercase">
+            <span aria-hidden="true" className="h-px w-10 bg-accent" />
+            {hero.eyebrow}
+          </span>
 
-      <div className="animate-soft-in absolute bottom-7 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-2 text-white/60 [animation-delay:1.8s] md:flex">
-        <span className="text-[11px] tracking-[0.2em] uppercase">{t.home.hero.scrollHint}</span>
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="animate-bounce"
-        >
-          <path d="M12 5v14M5 12l7 7 7-7" />
-        </svg>
-      </div>
+          <h1 id="hero-title" className="font-display text-display font-semibold text-balance text-ink">
+            {hero.titleBefore}{" "}
+            <span className="relative inline-block whitespace-nowrap text-accent">
+              {hero.titleAccent}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 200 12"
+                preserveAspectRatio="none"
+                className="absolute -bottom-1 left-0 h-[0.18em] w-full overflow-visible text-accent-2"
+              >
+                <path
+                  d="M2 8.5C40 3 80 2.5 120 5s58 3 76-1"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  pathLength={1}
+                  strokeDasharray={1}
+                  className="animate-draw"
+                />
+              </svg>
+            </span>{" "}
+            {hero.titleAfter}
+          </h1>
+
+          <p className="max-w-[46ch] text-lead text-pretty text-ink-2">{hero.subtitle}</p>
+
+          <div className="flex flex-wrap gap-3">
+            <LinkButton href={config.shopeeUrl} external size="lg">
+              <Icon name="bag" size={20} />
+              {hero.ctaShopee}
+            </LinkButton>
+            <LinkButton href="/doi-tac-dai-ly" variant="outline" size="lg">
+              {hero.ctaSecondary}
+              <Icon name="arrowRight" size={18} />
+            </LinkButton>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
+            <span>{hero.alsoOn}</span>
+            <ul className="flex flex-wrap items-center gap-2">
+              {shops.map((shop) => (
+                <li key={shop.name}>
+                  <a
+                    href={shop.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center rounded-full border border-line px-3.5 font-semibold text-ink transition-colors hover:border-ink"
+                  >
+                    {shop.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/san-pham"
+              className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-accent underline-offset-4 hover:underline"
+            >
+              {hero.ctaPrimary}
+              <Icon name="arrowRight" size={16} />
+            </Link>
+          </div>
+        </div>
+
+        <HeroSlides
+          slides={slides.map((slide, i) => ({ src: slide.src, alt: heroSlideAlt(slide, i) }))}
+          labels={{
+            region: hero.slidesLabel,
+            slide: hero.slideLabel,
+            pause: t.common.pauseCarousel,
+            play: t.common.playCarousel,
+          }}
+        />
+      </Container>
     </section>
   );
 }
