@@ -3,7 +3,7 @@ import { PageHeader } from "../PageHeader";
 import { NoPermission } from "../NoPermission";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { SITE_IMAGE_CATALOG } from "@/lib/content/site-images";
+import { BEFORE_AFTER_GROUP, SITE_IMAGE_CATALOG } from "@/lib/content/site-images";
 import { SiteImageCard } from "./SiteImageCard";
 import { SiteImageListEditor } from "./SiteImageListEditor";
 
@@ -66,6 +66,27 @@ export default async function SiteImagesPage() {
         <h2 className="text-lg font-semibold">Trang chủ — Vì sao chọn SAIZA</h2>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
           {(groups.get("Trang chủ — Vì sao chọn SAIZA") ?? []).map((item) => (
+            <SiteImageCard
+              key={item.key}
+              itemKey={item.key}
+              label={item.label}
+              currentUrl={overrides.get(item.key) ?? item.defaultUrl}
+              isOverridden={overrides.has(item.key)}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-semibold">{BEFORE_AFTER_GROUP}</h2>
+          <p className="mt-1 text-sm text-ink-2">
+            Ảnh thật chụp cùng một chỗ trước và sau khi dùng sản phẩm, cùng góc máy. Phần &quot;Trước &amp; Sau&quot; trên trang
+            chủ chỉ hiện khi có ít nhất một cặp đủ cả hai ảnh.
+          </p>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+          {(groups.get(BEFORE_AFTER_GROUP) ?? []).map((item) => (
             <SiteImageCard
               key={item.key}
               itemKey={item.key}
