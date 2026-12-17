@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canManageStaff } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { listAllAuthUsers } from "@/lib/admin/authUsers";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 import { getConfigLists } from "@/lib/admin/configLists";
-import { getRoles, resolveRoleLabel } from "@/lib/admin/roles";
+import { resolveRoleLabel } from "@/lib/admin/roles";
 import { listOrgContactsForStaffPicker } from "@/lib/lark/contactsCache";
 import { AddStaffModal } from "./AddStaffModal";
 import { SyncLarkContactsButton } from "./SyncLarkContactsButton";
@@ -16,12 +18,11 @@ export default async function AdminStaffPage({
 }: {
   searchParams: Promise<{ vaiTro?: string; q?: string; phongBan?: string }>;
 }) {
-  const profile = await getCurrentProfile();
-  if (!profile || !(await canManageStaff(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
-  }
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canManageStaff) return <NoPermission what="mục Nhân sự" />;
 
-  const currentUserId = profile.id;
+  const currentUserId = session.profile.id;
+  const roles = session.roles;
   const sp = await searchParams;
   const vaiTro = (sp.vaiTro ?? "") as StaffRole | "";
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -30,18 +31,16 @@ export default async function AdminStaffPage({
   const admin = createAdminClient();
   const [
     { data: profilesData },
-    { data: usersData },
+    authUsers,
     { departments },
-    roles,
     tenantContacts,
   ] = await Promise.all([
     admin
       .from("profiles")
       .select("id, full_name, role, department, avatar_url, created_at")
       .order("created_at", { ascending: false }),
-    admin.auth.admin.listUsers(),
+    listAllAuthUsers(),
     getConfigLists(),
-    getRoles(),
     listOrgContactsForStaffPicker().catch(() => []),
   ]);
   // "Tất cả" first, then every role in the order it's configured — replaces
@@ -52,7 +51,7 @@ export default async function AdminStaffPage({
     ...roles.map((r) => ({ value: r.code, label: r.label })),
   ];
 
-  const userById = new Map(usersData?.users.map((u) => [u.id, u]) ?? []);
+  const userById = new Map(authUsers.map((u) => [u.id, u]));
   const allStaff = (profilesData ?? []) as StaffPerson[];
 
   // Deliberately NOT filtering out contacts whose email already has an
@@ -113,23 +112,22 @@ export default async function AdminStaffPage({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-medium">Nhân sự</h1>
-          <p className="text-ink-2">
-            Tạo tài khoản và phân quyền cho nhân viên truy cập khu quản trị.
-          </p>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2">
-          <SyncLarkContactsButton />
-          <AddStaffModal
-            departments={departments}
-            roles={roles}
-            larkContacts={larkContacts}
-          />
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Nhân sự"
+        description="Tạo tài khoản và phân quyền cho nhân viên truy cập khu quản trị."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Nhân sự" }]}
+        actions={
+          <>
+            <SyncLarkContactsButton />
+            <AddStaffModal
+              departments={departments}
+              roles={roles}
+              larkContacts={larkContacts}
+            />
+          </>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {roleTabs.map((tab) => (

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CONTENT_TAGS, invalidateContent } from "@/lib/content/cacheTags";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -46,6 +47,7 @@ export async function saveConfigGroup(keys: string[], _prev: ConfigGroupFormStat
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.config);
   revalidatePath("/admin/lien-ket");
 
   return { error: null, success: true };
@@ -68,6 +70,7 @@ export async function resetConfigGroup(prefix: string): Promise<{ error: string 
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.config);
   revalidatePath("/admin/lien-ket");
 
   return { error: null };

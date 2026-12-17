@@ -1,11 +1,11 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canManageStaff } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { PageHeader } from "../PageHeader";
 import { ORG_CHARTS, getOrgChartData } from "./data";
 import { OrgChartTabs } from "./OrgChartTabs";
 
 export default async function OrgChartPage() {
-  const profile = await getCurrentProfile();
-  if (!profile) {
+  const session = await getMyCapabilities();
+  if (!session) {
     return <p className="text-ink-2">Bạn cần đăng nhập lại.</p>;
   }
 
@@ -15,21 +15,22 @@ export default async function OrgChartPage() {
   // people) is gated on canManageStaff, the same capability Nhân sự already
   // uses — maintaining the company structure is an HR/admin function, not
   // something every viewer should be able to rearrange.
-  const canEdit = await canManageStaff(profile.role);
+  const canEdit = session.caps.canManageStaff;
   const charts = await Promise.all(
     ORG_CHARTS.map(async (c) => ({ ...c, data: await getOrgChartData(c.key) })),
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-medium">Sơ đồ tổ chức</h1>
-        <p className="text-ink-2">
-          {canEdit
+      <PageHeader
+        title="Sơ đồ tổ chức"
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Sơ đồ tổ chức" }]}
+        description={
+          canEdit
             ? "Kéo thả để sắp xếp, nối dây giữa các ô, bấm mũi tên dưới mỗi ô để xem/thêm thành viên."
-            : "Bấm mũi tên dưới mỗi ô để xem thành viên."}
-        </p>
-      </div>
+            : "Bấm mũi tên dưới mỗi ô để xem thành viên."
+        }
+      />
       <OrgChartTabs charts={charts} canEdit={canEdit} />
     </div>
   );

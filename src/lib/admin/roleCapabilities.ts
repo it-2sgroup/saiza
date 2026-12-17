@@ -47,3 +47,47 @@ export function resolveRoleLabel(
   if (!code) return null;
   return roles.find((r) => r.code === code)?.label ?? code;
 }
+
+/**
+ * Everything the signed-in person may do, resolved once per request from the
+ * roles list. `canContent` is the "can open Tin tức/Tuyển dụng/Sản phẩm"
+ * gate (draft OR publish) that several pages used to re-derive by hand;
+ * `canPublish`/`canDelete` keep the names permissions.ts already uses.
+ */
+export type Capabilities = RoleOption & {
+  canContent: boolean;
+  canPublish: boolean;
+  canDelete: boolean;
+};
+
+export function computeCapabilities(
+  code: string | null | undefined,
+  roles: RoleOption[],
+): Capabilities {
+  const role = resolveRole(code, roles);
+  return {
+    ...role,
+    canContent: role.canDraftContent || role.canManageContent,
+    canPublish: role.canManageContent,
+    canDelete: role.canManageContent,
+  };
+}
+
+/**
+ * Reads the roles table through `fetcher` and falls back to `fallback` when
+ * it fails. Kept free of Next/Supabase imports so the rule "a failed read is
+ * never cached, it falls back for this request only" can be unit-tested: the
+ * cached fetcher throws on error (unstable_cache does not store a thrown
+ * call), and only this wrapper turns the error into the fallback list.
+ */
+export async function loadRolesWithFallback(
+  fetcher: () => Promise<RoleOption[]>,
+  fallback: RoleOption[],
+): Promise<RoleOption[]> {
+  try {
+    const roles = await fetcher();
+    return roles.length > 0 ? roles : fallback;
+  } catch {
+    return fallback;
+  }
+}

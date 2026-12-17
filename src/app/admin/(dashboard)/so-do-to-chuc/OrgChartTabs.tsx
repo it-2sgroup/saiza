@@ -1,8 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
-import { OrgChartEditor } from "./OrgChartEditor";
+import { Bone } from "../Skeletons";
 import type { ORG_CHARTS, OrgChartData } from "./data";
+
+// @xyflow/react (the canvas library) is large and touches the DOM, so the
+// editor loads in its own chunk, in the browser only, with a canvas-shaped
+// placeholder meanwhile.
+const OrgChartEditor = dynamic(() => import("./OrgChartEditor").then((m) => m.OrgChartEditor), {
+  ssr: false,
+  loading: () => <Bone className="h-[70vh] min-h-[480px] w-full rounded-xl" />,
+});
 
 type ChartEntry = (typeof ORG_CHARTS)[number] & { data: OrgChartData };
 
@@ -28,7 +37,7 @@ export function OrgChartTabs({
             key={c.key}
             type="button"
             onClick={() => setActive(c.key)}
-            className={`cursor-pointer rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 ${
+            className={`h-11 cursor-pointer rounded-lg px-4 text-sm font-medium transition-colors duration-200 ${
               active === c.key
                 ? "bg-accent text-white"
                 : "border border-line bg-card text-ink-2 hover:border-ink"

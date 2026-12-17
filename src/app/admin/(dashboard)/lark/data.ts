@@ -35,6 +35,7 @@ import {
 } from "@/lib/lark/orgFolders";
 import { DEFAULT_LARK_PREFS } from "@/lib/lark/prefs";
 import { getConfigLists, type ConfigOption } from "@/lib/admin/configLists";
+import { listAllAuthUsers } from "@/lib/admin/authUsers";
 import {
   buildNamingSegments,
   todayYYYYMMDD,
@@ -99,19 +100,46 @@ export type LarkPageData = {
   docTypes: ConfigOption[];
 };
 
-// Everything the "Tạo file Lark" page needs, fetched and shaped once. Kept
+export const LARK_TABS = ["overview", "mine", "drive", "trash", "stats"] as const;
+export type LarkTab = (typeof LARK_TABS)[number];
+
+export function parseLarkTab(raw: string | string[] | undefined, isAdmin: boolean): LarkTab {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const tab = (LARK_TABS as readonly string[]).includes(value ?? "") ? (value as LarkTab) : "overview";
+  return tab === "stats" && !isAdmin ? "overview" : tab;
+}
+
+// audit_log only grows; every read of it is bounded (newest first, a row
+// limit, only the columns used) so the page cost stays flat as history grows.
+const OWN_ROWS_LIMIT = 1000;
+const COMPANY_ROWS_LIMIT = 5000;
+const HISTORY_ROWS_LIMIT = 5000;
+
+// Everything the "Tạo file Lark" page needs for ONE tab. Each tab used to
+// load all five tabs' data on every visit (company-wide audit history, the
+// live Drive root listing, the dashboard maths); now only the open tab's
+// data is read, and switching tabs is a URL change (?tab=…) that loads the
+// next one. Kept
 // separate from page.tsx so the data layer (audit-log queries, folder-tree/
 // cache building, per-file folder-name resolution, dashboard analytics) can
 // be read and changed independently of the page's JSX composition.
-export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
+export async function getLarkPageData(profile: Profile, requestedTab: LarkTab = "overview"): Promise<LarkPageData & { tab: LarkTab }> {
   // isAdmin (kept as one field name for the UI, historically "admin-only")
   // now means "can view company-wide Lark stats" — split from canManageStaff
   // so a role can see the Thống kê tab without being able to administer staff
   // accounts. Trash oversight (seeing/restoring anyone's deleted files) is a
   // different capability — that's org-wide file management, so it's gated on
   // canManageAnyLarkDoc instead, same as restore/permanently-delete already are.
-  const isAdmin = await canViewLarkStats(profile.role);
-  const canManageOrgWide = await canManageAnyLarkDoc(profile.role);
+  const [isAdmin, canManageOrgWide] = await Promise.all([
+    canViewLarkStats(profile.role),
+    canManageAnyLarkDoc(profile.role),
+  ]);
+  const tab: LarkTab = requestedTab === "stats" && !isAdmin ? "overview" : requestedTab;
+  // Company-wide file rows feed the admin tiles on Tổng quan and the whole
+  // Thống kê tab; folder-name lookups (move history) only matter on tabs that
+  // list files with their folder.
+  const needsCompanyRows = isAdmin && (tab === "overview" || tab === "stats");
+  const needsFolderNames = tab === "overview" || tab === "mine" || tab === "stats";
   const admin = createAdminClient();
   const larkApps = getLarkApps();
   const activeAppKey = profile.lark_prefs.activeApp || getDefaultAppKey();
@@ -129,7 +157,7 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
     { data: purgedRows },
     { data: movedRows },
     { data: profilesData },
-    { data: usersData },
+    authUsers,
     folderTrees,
     tenantContactsByApp,
     driveRootItems,
@@ -140,14 +168,16 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
       .select("actor_id, target_id, metadata, created_at")
       .eq("action", "lark_doc_created")
       .eq("actor_id", profile.id)
-      .order("created_at", { ascending: false }),
-    isAdmin
+      .order("created_at", { ascending: false })
+      .limit(OWN_ROWS_LIMIT),
+    needsCompanyRows
       ? admin
           .from("audit_log")
           .select("actor_id, target_id, metadata, created_at")
           .eq("action", "lark_doc_created")
           .order("created_at", { ascending: false })
-      : Promise.resolve({ data: [] }),
+          .limit(COMPANY_ROWS_LIMIT)
+      : Promise.resolve({ data: [] as AuditRow[] }),
     // The trash table itself, not audit_log, is the source of truth for
     // "is this currently deleted" — a restore has to be able to un-hide an
     // item, which a write-once, ever-growing action log can't cleanly do
@@ -162,16 +192,21 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
     admin
       .from("audit_log")
       .select("target_id")
-      .eq("action", "lark_doc_purged"),
+      .eq("action", "lark_doc_purged")
+      .order("created_at", { ascending: false })
+      .limit(HISTORY_ROWS_LIMIT),
     // Newest-first so the folder a file currently lives in is whichever move
     // (or creation, if never moved) has the most recent timestamp per target.
-    admin
-      .from("audit_log")
-      .select("target_id, metadata, created_at")
-      .eq("action", "lark_doc_moved")
-      .order("created_at", { ascending: false }),
+    needsFolderNames
+      ? admin
+          .from("audit_log")
+          .select("target_id, metadata, created_at")
+          .eq("action", "lark_doc_moved")
+          .order("created_at", { ascending: false })
+          .limit(HISTORY_ROWS_LIMIT)
+      : Promise.resolve({ data: [] as { target_id: string | null; metadata: unknown; created_at: string }[] }),
     admin.from("profiles").select("id, full_name, department, avatar_url"),
-    admin.auth.admin.listUsers(),
+    listAllAuthUsers(),
     Promise.all(
       orgKeys.map(async (org) => {
         // resolveRootFolderToken is sync and only knows about explicitly
@@ -180,16 +215,9 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
         // already uses via getAppRootFolderToken), or this org's folder tree
         // silently stays empty forever for apps that never set docFolderToken.
         //
-        // Best-effort, like tenantContactsByApp/driveRootItems below — this
-        // is a LIVE Lark API call (getAppRootFolderToken isn't DB-cached
-        // beyond one serverless instance's in-memory Map, so it re-hits Lark
-        // on most cold starts), and this whole block used to have no
-        // try/catch: one transient Lark hiccup here rejected this
-        // Promise.all and crashed the ENTIRE /admin/lark page (mid-stream,
-        // since Next had already started sending the response — the browser
-        // sees this as a broken connection, "This page couldn't load", not
-        // a clean error page). A folder tree that fails to load should just
-        // leave that org's picker empty, not take the whole page down.
+        // Best-effort: a folder tree that fails to load should just leave
+        // that org's picker empty, not take the whole page down (an
+        // uncaught rejection here once broke /admin/lark mid-stream).
         try {
           const root =
             resolveRootFolderToken(org || null, activeAppKey) ||
@@ -209,42 +237,43 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
     // Sharing needs to reach people across ALL connected orgs, not just the
     // one currently active for new creations — merge every app's directory
     // into one suggestion pool instead of scoping it to activeAppKey.
+    // (DB-cached for 30 minutes, see contactsCache.ts.)
     Promise.all(
       larkApps.map((a) => listTenantContactsCached(a.key).catch(() => [])),
     ),
-    // Pre-fetch the Drive tab's root listing server-side so it renders with
-    // content immediately instead of showing "Đang tải..." on every visit —
-    // best-effort: a Drive API hiccup here shouldn't break the whole page.
-    (async (): Promise<LarkDriveItem[] | undefined> => {
-      try {
-        const rootToken = await getAppRootFolderToken(activeAppKey);
-        const rawItems = await listFolderContentsCached(
-          rootToken,
-          activeAppKey,
-        );
-        // Never surface the trash folder outside the dedicated Trash tab.
-        const trashFolderToken =
-          await getTrashFolderTokenIfExists(activeAppKey);
-        const items = rawItems.filter(
-          (i) => i.token !== trashFolderToken && i.name !== TRASH_FOLDER_NAME,
-        );
-        // Same write-through as browseLarkFolder (actions.ts) — keeps the
-        // Move/Create-file folder picker's cache warm on every page load,
-        // not just when someone actively browses the Drive tab.
-        const discoveredFolders = items
-          .filter((i) => i.type === "folder")
-          .map((i) => ({
-            token: i.token,
-            name: i.name,
-            parentToken: rootToken,
-          }));
-        if (discoveredFolders.length > 0)
-          await addFoldersToCache("", discoveredFolders, activeAppKey);
-        return items;
-      } catch {
-        return undefined;
-      }
-    })(),
+    // The Drive tab's root listing — a live Lark API call, so only made when
+    // the Drive tab is the one being opened.
+    tab === "drive"
+      ? (async (): Promise<LarkDriveItem[] | undefined> => {
+          try {
+            const rootToken = await getAppRootFolderToken(activeAppKey);
+            const rawItems = await listFolderContentsCached(
+              rootToken,
+              activeAppKey,
+            );
+            // Never surface the trash folder outside the dedicated Trash tab.
+            const trashFolderToken =
+              await getTrashFolderTokenIfExists(activeAppKey);
+            const items = rawItems.filter(
+              (i) => i.token !== trashFolderToken && i.name !== TRASH_FOLDER_NAME,
+            );
+            // Same write-through as browseLarkFolder (actions.ts) — keeps the
+            // Move/Create-file folder picker's cache warm.
+            const discoveredFolders = items
+              .filter((i) => i.type === "folder")
+              .map((i) => ({
+                token: i.token,
+                name: i.name,
+                parentToken: rootToken,
+              }));
+            if (discoveredFolders.length > 0)
+              await addFoldersToCache("", discoveredFolders, activeAppKey);
+            return items;
+          } catch {
+            return undefined;
+          }
+        })()
+      : Promise.resolve(undefined),
     getConfigLists(),
   ]);
 
@@ -352,7 +381,7 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
     ...trashRowsRaw.map((r) => r.documentId),
     ...(purgedRows ?? []).map((r) => r.target_id as string | null),
   ]);
-  const emailById = new Map(usersData?.users.map((u) => [u.id, u.email]) ?? []);
+  const emailById = new Map(authUsers.map((u) => [u.id, u.email]));
   const profileById = new Map(
     (profilesData ?? []).map((p) => [
       p.id as string,
@@ -435,7 +464,7 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
       ),
     }));
 
-  const overviewRows: OverviewRow[] = isAdmin
+  const overviewRows: OverviewRow[] = needsCompanyRows
     ? ((allCreatedRows ?? []) as AuditRow[])
         .filter(
           (r) =>
@@ -461,7 +490,7 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
         })
     : [];
 
-  const dashboardData: DashboardData | null = isAdmin
+  const dashboardData: DashboardData | null = needsCompanyRows
     ? (() => {
         const createdRows = ((allCreatedRows ?? []) as AuditRow[]).filter(
           (r) =>
@@ -585,6 +614,7 @@ export async function getLarkPageData(profile: Profile): Promise<LarkPageData> {
   );
 
   return {
+    tab,
     isAdmin,
     larkApps,
     activeAppKey,

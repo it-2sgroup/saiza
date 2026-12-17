@@ -1,4 +1,6 @@
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 import { canManageStaff, isSuperAdmin } from "@/lib/admin/permissions";
 import { getConfigLists } from "@/lib/admin/configLists";
 import { getRoles } from "@/lib/admin/roles";
@@ -26,7 +28,7 @@ const SECTIONS: { key: "department" | "org_code" | "doc_type"; title: string; hi
 export default async function DanhMucPage() {
   const profile = await getCurrentProfile();
   if (!profile || !(await canManageStaff(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
+    return <NoPermission what="mục Danh mục" />;
   }
 
   const [{ departments, orgCodes, docTypes }, roles, allowManageRoles] = await Promise.all([
@@ -38,10 +40,11 @@ export default async function DanhMucPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-medium">Danh mục</h1>
-        <p className="text-ink-2">Quản lý các danh sách dùng chung trong hệ thống — thêm, sửa, xoá mà không cần nhờ kỹ thuật sửa code.</p>
-      </div>
+      <PageHeader
+        title="Danh mục"
+        description="Quản lý các danh sách dùng chung trong hệ thống — thêm, sửa, xoá mà không cần nhờ kỹ thuật sửa code."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Danh mục" }]}
+      />
 
       <div className="flex flex-col gap-8">
         {SECTIONS.map((section) => (

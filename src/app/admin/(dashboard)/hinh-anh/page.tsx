@@ -1,4 +1,6 @@
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SITE_IMAGE_CATALOG } from "@/lib/content/site-images";
@@ -8,7 +10,7 @@ import { SiteImageListEditor } from "./SiteImageListEditor";
 export default async function SiteImagesPage() {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
+    return <NoPermission what="mục Hình ảnh" />;
   }
 
   const admin = createAdminClient();
@@ -34,10 +36,11 @@ export default async function SiteImagesPage() {
 
   return (
     <div className="flex flex-col gap-9">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-medium">Hình ảnh trang web</h1>
-        <p className="text-ink-2">Thay ảnh hiển thị trên website. Thay đổi có hiệu lực ngay trên trang công khai sau khi tải lên.</p>
-      </div>
+      <PageHeader
+        title="Hình ảnh trang web"
+        description="Thay ảnh hiển thị trên website. Thay đổi có hiệu lực ngay trên trang công khai sau khi tải lên."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Hình ảnh trang web" }]}
+      />
 
       <div className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Thương hiệu</h2>
