@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import type { NavGroup, NavIconName } from "@/lib/admin/adminNav";
 
-const ICONS = {
+const ICONS: Record<NavIconName, ReactNode> = {
   overview: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -102,19 +104,19 @@ const ICONS = {
       <path d="M2 11h20" />
     </>
   ),
-} as const;
-
-export type NavIconName = keyof typeof ICONS;
-
-// locked = visible but not clickable, because the viewer's role lacks the
-// capability that tab needs — deliberately NOT omitted from the list, so a
-// role change is discoverable ("this exists, ask an admin") instead of
-// looking like the feature doesn't exist at all.
-export type NavItem = {
-  href: string;
-  label: string;
-  icon: NavIconName;
-  locked?: boolean;
+  shop: (
+    <>
+      <path d="M3 9h18l-1.5-5h-15L3 9Z" />
+      <path d="M4 9v11h16V9" />
+      <path d="M9 20v-6h6v6" />
+    </>
+  ),
+  profile: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+    </>
+  ),
 };
 
 function LockIcon() {
@@ -137,7 +139,7 @@ function LockIcon() {
   );
 }
 
-function NavIcon({ name }: { name: NavIconName }) {
+export function NavIcon({ name }: { name: NavIconName }) {
   return (
     <svg
       width="17"
@@ -157,17 +159,25 @@ function NavIcon({ name }: { name: NavIconName }) {
 }
 
 export function NavLinks({
-  items,
+  groups,
   collapsed = false,
 }: {
-  items: NavItem[];
+  groups: NavGroup[];
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex flex-col gap-1">
-      {items.map((item) => {
+    <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-4">
+      {groups.map((group, gi) => (
+        <div key={group.label || gi} className="flex flex-col gap-0.5">
+          {group.label && !collapsed && (
+            <span className="admin-nav-group-label">{group.label}</span>
+          )}
+          {group.label && collapsed && gi > 0 && (
+            <span aria-hidden className="mx-3 mb-1 border-t border-line" />
+          )}
+      {group.items.map((item) => {
         const active =
           item.href === "/admin"
             ? pathname === "/admin"
@@ -187,8 +197,8 @@ export function NavLinks({
                     ? "Bạn chưa được cấp quyền truy cập mục này."
                     : undefined
                 }
-                className={`flex cursor-not-allowed items-center gap-2.5 rounded-full border-l-[3px] border-transparent py-2.5 text-sm font-medium text-ink-2/40 ${
-                  collapsed ? "justify-center px-2.5" : "px-3.5"
+                className={`admin-nav-link cursor-not-allowed text-ink-2/45 ${
+                  collapsed ? "justify-center px-2.5" : "px-3"
                 }`}
               >
                 <NavIcon name={item.icon} />
@@ -214,9 +224,10 @@ export function NavLinks({
             <Link
               href={item.href}
               aria-label={collapsed ? item.label : undefined}
-              className={`flex items-center gap-2.5 rounded-full border-l-[3px] py-2.5 text-sm font-medium transition-colors duration-300 ease-soft ${
-                collapsed ? "justify-center px-2.5" : "px-3.5"
-              } ${active ? "border-accent bg-wash text-accent" : "border-transparent text-ink-2 hover:bg-wash hover:text-accent"}`}
+              aria-current={active ? "page" : undefined}
+              className={`admin-nav-link ${
+                collapsed ? "justify-center px-2.5" : "px-3"
+              } ${active ? "admin-nav-link--active" : "text-ink-2 hover:bg-wash hover:text-ink"}`}
             >
               <NavIcon name={item.icon} />
               {!collapsed && item.label}
@@ -229,6 +240,8 @@ export function NavLinks({
           </div>
         );
       })}
+        </div>
+      ))}
     </nav>
   );
 }
