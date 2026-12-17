@@ -1,129 +1,99 @@
 "use client";
 
-import { useActionState } from "react";
+import Link from "next/link";
+import { useActionState, useRef } from "react";
 import type { JobPost } from "@/lib/admin/types";
-import type { JobFormState } from "./actions";
+import { INITIAL_FORM_STATE, JOB_FIELDS, jobSchema, readFormFields, type FormState } from "@/lib/admin/schemas";
+import { Btn, btnClasses, cardClasses, inputClasses, textareaClasses } from "../controls";
+import { AutosaveNote, DraftBanner, Field, fieldProps, useFormDraft, useValidatedForm } from "../formKit";
 
 type JobFormProps = {
-  // Computed server-side (canPublish reads a DB-backed role capability now,
-  // which a client component can't do) and passed down as a plain boolean.
+  // Computed server-side (a DB-backed role capability) and passed down as a
+  // plain boolean.
   allowPublish: boolean;
   job?: JobPost;
-  action: (prevState: JobFormState, formData: FormData) => Promise<JobFormState>;
+  action: (prevState: FormState, formData: FormData) => Promise<FormState>;
 };
 
-const initialState: JobFormState = { error: null };
-const fieldClasses =
-  "rounded-[14px] border border-line bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-all duration-300 ease-soft focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30";
-
 export function JobForm({ allowPublish, job, action }: JobFormProps) {
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useActionState(action, INITIAL_FORM_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft(formRef, `job:${job?.id ?? "new"}`);
+  const { errors, onSubmit, onInput } = useValidatedForm({
+    schema: jobSchema,
+    toInput: (fd) => readFormFields(fd, JOB_FIELDS, true),
+    state,
+    formAction,
+    successMessage: "Đã lưu tin tuyển dụng.",
+    onSuccess: draft.clear,
+  });
+  const previewHref = job?.status === "open" ? `/tuyen-dung/${job.slug}` : null;
 
   return (
-    <form action={formAction} className="flex max-w-[720px] flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="title" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          Vị trí tuyển dụng
-        </label>
-        <input id="title" name="title" defaultValue={job?.title} required className={fieldClasses} />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="department" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-            Phòng ban
-          </label>
-          <input id="department" name="department" defaultValue={job?.department ?? ""} className={fieldClasses} />
+    <form ref={formRef} onSubmit={onSubmit} onInput={onInput} noValidate className="flex max-w-[820px] flex-col gap-5">
+      <DraftBanner offer={draft.offer} onRestore={draft.restore} onDiscard={draft.discard} />
+
+      <div className={`${cardClasses} flex flex-col gap-5 p-6`}>
+        <Field name="title" label="Vị trí tuyển dụng" required errors={errors}>
+          <input {...fieldProps("title", errors)} defaultValue={job?.title} className={inputClasses} />
+        </Field>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field name="department" label="Phòng ban" errors={errors}>
+            <input {...fieldProps("department", errors)} defaultValue={job?.department ?? ""} className={inputClasses} />
+          </Field>
+          <Field name="location" label="Địa điểm" hint="TP.HCM, Đà Nẵng…" errors={errors}>
+            <input {...fieldProps("location", errors)} defaultValue={job?.location ?? ""} className={inputClasses} />
+          </Field>
+          <Field name="employment_type" label="Hình thức" hint="Toàn thời gian, Bán thời gian…" errors={errors}>
+            <input {...fieldProps("employment_type", errors)} defaultValue={job?.employment_type ?? ""} className={inputClasses} />
+          </Field>
+          <Field name="salary_note" label="Mức lương" hint="Thoả thuận, 8–12 triệu…" errors={errors}>
+            <input {...fieldProps("salary_note", errors)} defaultValue={job?.salary_note ?? ""} className={inputClasses} />
+          </Field>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="location" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-            Địa điểm
+        <Field name="description" label="Mô tả công việc" required errors={errors}>
+          <textarea {...fieldProps("description", errors)} rows={7} defaultValue={job?.description} className={textareaClasses} />
+        </Field>
+        <Field name="requirements" label="Yêu cầu ứng viên" hint="Mỗi dòng một yêu cầu." errors={errors}>
+          <textarea {...fieldProps("requirements", errors)} rows={5} defaultValue={job?.requirements} className={textareaClasses} />
+        </Field>
+        <Field name="benefits" label="Quyền lợi" hint="Mỗi dòng một quyền lợi." errors={errors}>
+          <textarea {...fieldProps("benefits", errors)} rows={5} defaultValue={job?.benefits} className={textareaClasses} />
+        </Field>
+      </div>
+
+      <div className={`${cardClasses} flex flex-col gap-2 p-5`}>
+        {allowPublish ? (
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink">
+            <input type="checkbox" name="publish" defaultChecked={job?.status === "open"} className="admin-checkbox" />
+            Mở tuyển ngay (hiện công khai trên website)
           </label>
-          <input
-            id="location"
-            name="location"
-            defaultValue={job?.location ?? ""}
-            placeholder="TP.HCM, Đà Nẵng..."
-            className={fieldClasses}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="employment_type" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-            Hình thức
-          </label>
-          <input
-            id="employment_type"
-            name="employment_type"
-            defaultValue={job?.employment_type ?? ""}
-            placeholder="Toàn thời gian, Bán thời gian..."
-            className={fieldClasses}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="salary_note" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-            Mức lương
-          </label>
-          <input
-            id="salary_note"
-            name="salary_note"
-            defaultValue={job?.salary_note ?? ""}
-            placeholder="Thoả thuận, 8-12 triệu..."
-            className={fieldClasses}
-          />
-        </div>
+        ) : (
+          <p className="text-sm text-ink-2">Tin tuyển dụng sẽ được lưu ở trạng thái nháp, chờ Biên tập viên hoặc Quản trị duyệt mở tuyển.</p>
+        )}
+        {previewHref ? (
+          <a href={previewHref} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-medium text-accent hover:underline">
+            Xem trước trên website ↗
+          </a>
+        ) : job ? (
+          <p className="text-xs text-ink-2">Tin chưa mở tuyển nên chưa xem được trên website.</p>
+        ) : null}
       </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="description" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          Mô tả công việc
-        </label>
-        <textarea
-          id="description"
-          name="description"
-          rows={6}
-          defaultValue={job?.description}
-          required
-          className={`resize-y leading-[1.7] ${fieldClasses}`}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="requirements" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          Yêu cầu ứng viên
-        </label>
-        <textarea
-          id="requirements"
-          name="requirements"
-          rows={5}
-          defaultValue={job?.requirements}
-          className={`resize-y leading-[1.7] ${fieldClasses}`}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="benefits" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          Quyền lợi
-        </label>
-        <textarea
-          id="benefits"
-          name="benefits"
-          rows={5}
-          defaultValue={job?.benefits}
-          className={`resize-y leading-[1.7] ${fieldClasses}`}
-        />
-      </div>
-      {allowPublish ? (
-        <label className="flex items-center gap-2.5 text-sm font-medium">
-          <input type="checkbox" name="publish" defaultChecked={job?.status === "open"} className="h-4 w-4" />
-          Mở tuyển ngay (hiện công khai)
-        </label>
-      ) : (
-        <p className="text-sm text-ink-2">Tin tuyển dụng sẽ được lưu ở trạng thái nháp, chờ Biên tập viên hoặc Admin duyệt mở tuyển.</p>
+
+      {state.error && state.fieldErrors && (
+        <p role="alert" className="text-sm font-medium text-red-600">
+          {state.error}
+        </p>
       )}
-      {state.error && <p className="text-sm font-medium text-red-600">{state.error}</p>}
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-fit cursor-pointer rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition-colors duration-300 ease-soft hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {pending ? "Đang lưu..." : "Lưu tin tuyển dụng"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Btn type="submit" variant="primary" disabled={pending}>
+          {pending ? "Đang lưu…" : "Lưu tin tuyển dụng"}
+        </Btn>
+        <Link href="/admin/tuyen-dung" className={btnClasses("ghost")}>
+          Huỷ
+        </Link>
+        <AutosaveNote />
+      </div>
     </form>
   );
 }

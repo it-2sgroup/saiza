@@ -1,16 +1,20 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canPublish } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { PageHeader } from "../../PageHeader";
+import { NoPermission } from "../../NoPermission";
 import { NewsForm } from "../NewsForm";
 import { createNewsPost } from "../actions";
 
 export default async function NewNewsPostPage() {
-  const profile = await getCurrentProfile();
-  if (!profile) return null;
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canContent) return <NoPermission what="mục Tin tức" />;
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-medium">Viết bài mới</h1>
-      <NewsForm allowPublish={await canPublish(profile.role)} action={createNewsPost} />
+    <div>
+      <PageHeader
+        title="Viết bài mới"
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Tin tức", href: "/admin/tin-tuc" }, { label: "Viết bài mới" }]}
+      />
+      <NewsForm allowPublish={session.caps.canPublish} action={createNewsPost} />
     </div>
   );
 }

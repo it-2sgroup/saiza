@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "./server";
 import { normalizeLarkPrefs, type LarkPrefs } from "@/lib/lark/prefs";
 
@@ -15,7 +16,13 @@ export type Profile = {
   lark_prefs: LarkPrefs;
 };
 
-export async function getCurrentProfile(): Promise<Profile | null> {
+// Wrapped in React cache(): the admin layout, the page and every permission
+// helper used to call this separately, each paying a Supabase Auth round-trip
+// (getUser) plus a profiles read. cache() makes it one of each per request.
+// getUser (not getClaims) on purpose: this is the real authorization check
+// behind every admin page and action, so it asks the Auth server, which also
+// catches a session revoked since the JWT was issued.
+export const getCurrentProfile = cache(async function getCurrentProfile(): Promise<Profile | null> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -48,4 +55,4 @@ export async function getCurrentProfile(): Promise<Profile | null> {
 
   const { data: base } = await supabase.from("profiles").select("id, full_name, role, avatar_url").eq("id", user.id).single();
   return base ? ({ ...base, department: null, lark_prefs: {} } as Profile) : null;
-}
+});

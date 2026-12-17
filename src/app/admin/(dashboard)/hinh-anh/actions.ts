@@ -1,38 +1,46 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CONTENT_TAGS, invalidateContent } from "@/lib/content/cacheTags";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditLog } from "@/lib/admin/audit";
+import { isValidImageKey, isValidImageListKey } from "@/lib/admin/contentKeys";
+import { sniffImage } from "@/lib/admin/imageSniff";
 
 export type SiteImageUploadState = { error: string | null; success: boolean };
 
+// Must stay under serverActions.bodySizeLimit in next.config.ts (6mb), or the
+// upload fails before this code runs with an opaque framework error.
 const MAX_SITE_IMAGE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+
+type CheckedImage = { error: string } | { file: File; ext: string; type: string };
+
+async function checkImage(formData: FormData): Promise<CheckedImage> {
+  const file = formData.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "Chọn một ảnh để tải lên." };
+  if (file.size > MAX_SITE_IMAGE_BYTES) return { error: "Ảnh tối đa 5MB." };
+  const sniffed = await sniffImage(file);
+  if (!sniffed) return { error: "Chỉ nhận ảnh JPEG, PNG hoặc WEBP." };
+  return { file, ext: sniffed.ext, type: sniffed.type };
+}
 
 export async function uploadSiteImage(key: string, _prev: SiteImageUploadState, formData: FormData): Promise<SiteImageUploadState> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện.", success: false };
+  if (!isValidImageKey(key)) return { error: "Vị trí ảnh không hợp lệ.", success: false };
 
-  const file = formData.get("image");
-  if (!(file instanceof File) || file.size === 0) {
-    return { error: "Chọn một ảnh để tải lên.", success: false };
-  }
-  const ext = ALLOWED_TYPES[file.type];
-  if (!ext) return { error: "Chỉ nhận ảnh JPEG, PNG hoặc WEBP.", success: false };
-  if (file.size > MAX_SITE_IMAGE_BYTES) return { error: "Ảnh tối đa 5MB.", success: false };
+  const checked = await checkImage(formData);
+  if ("error" in checked) return { error: checked.error, success: false };
+  const { file, ext } = checked;
 
   // Fixed filename per key (upsert) — a re-upload overwrites the previous
   // file in Storage instead of accumulating orphaned files.
   const path = `${key}.${ext}`;
 
   const admin = createAdminClient();
-  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: file.type });
+  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: checked.type });
   if (uploadError) return { error: `Không tải lên được: ${uploadError.message}`, success: false };
 
   const { data: publicUrlData } = admin.storage.from("site-images").getPublicUrl(path);
@@ -52,6 +60,7 @@ export async function uploadSiteImage(key: string, _prev: SiteImageUploadState, 
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -60,6 +69,7 @@ export async function uploadSiteImage(key: string, _prev: SiteImageUploadState, 
 export async function resetSiteImage(key: string): Promise<{ error: string | null }> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện." };
+  if (!isValidImageKey(key)) return { error: "Vị trí ảnh không hợp lệ." };
 
   const admin = createAdminClient();
   const { error } = await admin.from("site_images").delete().eq("key", key);
@@ -74,6 +84,7 @@ export async function resetSiteImage(key: string): Promise<{ error: string | nul
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null };
@@ -81,19 +92,24 @@ export async function resetSiteImage(key: string): Promise<{ error: string | nul
 
 // --- Open-ended lists (hero banners, KOL photos, about-page gallery) ---
 
+// The item id and list key both arrive from the browser and together form a
+// Storage path: check the row really is in that list before touching files.
+async function itemBelongsToList(id: string, listKey: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  const { data } = await createAdminClient().from("site_image_items").select("list_key").eq("id", id).maybeSingle();
+  return data?.list_key === listKey;
+}
+
 export type SiteImageItemState = { error: string | null; success: boolean };
 
 export async function addSiteImageItem(listKey: string, _prev: SiteImageItemState, formData: FormData): Promise<SiteImageItemState> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện.", success: false };
+  if (!isValidImageListKey(listKey)) return { error: "Danh sách ảnh không hợp lệ.", success: false };
 
-  const file = formData.get("image");
-  if (!(file instanceof File) || file.size === 0) {
-    return { error: "Chọn một ảnh để tải lên.", success: false };
-  }
-  const ext = ALLOWED_TYPES[file.type];
-  if (!ext) return { error: "Chỉ nhận ảnh JPEG, PNG hoặc WEBP.", success: false };
-  if (file.size > MAX_SITE_IMAGE_BYTES) return { error: "Ảnh tối đa 5MB.", success: false };
+  const checked = await checkImage(formData);
+  if ("error" in checked) return { error: checked.error, success: false };
+  const { file, ext } = checked;
 
   const label = String(formData.get("label") ?? "").trim() || null;
 
@@ -101,7 +117,7 @@ export async function addSiteImageItem(listKey: string, _prev: SiteImageItemStat
   const id = crypto.randomUUID();
   const path = `items/${listKey}/${id}.${ext}`;
 
-  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: file.type });
+  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: checked.type });
   if (uploadError) return { error: `Không tải lên được: ${uploadError.message}`, success: false };
 
   const { data: publicUrlData } = admin.storage.from("site-images").getPublicUrl(path);
@@ -128,6 +144,7 @@ export async function addSiteImageItem(listKey: string, _prev: SiteImageItemStat
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -141,19 +158,18 @@ export async function replaceSiteImageItem(
 ): Promise<SiteImageItemState> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện.", success: false };
-
-  const file = formData.get("image");
-  if (!(file instanceof File) || file.size === 0) {
-    return { error: "Chọn một ảnh để tải lên.", success: false };
+  if (!isValidImageListKey(listKey) || !(await itemBelongsToList(id, listKey))) {
+    return { error: "Ảnh không thuộc danh sách này.", success: false };
   }
-  const ext = ALLOWED_TYPES[file.type];
-  if (!ext) return { error: "Chỉ nhận ảnh JPEG, PNG hoặc WEBP.", success: false };
-  if (file.size > MAX_SITE_IMAGE_BYTES) return { error: "Ảnh tối đa 5MB.", success: false };
+
+  const checked = await checkImage(formData);
+  if ("error" in checked) return { error: checked.error, success: false };
+  const { file, ext } = checked;
 
   const admin = createAdminClient();
   const path = `items/${listKey}/${id}.${ext}`;
 
-  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: file.type });
+  const { error: uploadError } = await admin.storage.from("site-images").upload(path, file, { upsert: true, contentType: checked.type });
   if (uploadError) return { error: `Không tải lên được: ${uploadError.message}`, success: false };
 
   const { data: publicUrlData } = admin.storage.from("site-images").getPublicUrl(path);
@@ -171,6 +187,7 @@ export async function replaceSiteImageItem(
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -179,6 +196,9 @@ export async function replaceSiteImageItem(
 export async function deleteSiteImageItem(id: string, listKey: string): Promise<{ error: string | null }> {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) return { error: "Bạn không có quyền thực hiện." };
+  if (!isValidImageListKey(listKey) || !(await itemBelongsToList(id, listKey))) {
+    return { error: "Ảnh không thuộc danh sách này." };
+  }
 
   const admin = createAdminClient();
 
@@ -200,6 +220,7 @@ export async function deleteSiteImageItem(id: string, listKey: string): Promise<
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null };

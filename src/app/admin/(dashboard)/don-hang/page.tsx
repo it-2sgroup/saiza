@@ -1,5 +1,5 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canViewSalesAnalytics } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { NoPermission } from "../NoPermission";
 import { getOrderList, getOrderStats, ZENSIP_SHOP_ID } from "@/lib/admin/tiktokOrders";
 import { OrdersRealtime } from "./OrdersRealtime";
 
@@ -13,10 +13,8 @@ export const dynamic = "force-dynamic";
  * chung 1 chỗ, kể cả hiển thị trên màn hình TV/box Android qua trình duyệt.
  */
 export default async function DonHangPage() {
-  const profile = await getCurrentProfile();
-  if (!profile || !(await canViewSalesAnalytics(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
-  }
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canViewSalesAnalytics) return <NoPermission what="trang Đơn hàng ZENSIP" />;
 
   const [stats, orders] = await Promise.all([
     getOrderStats(ZENSIP_SHOP_ID),
@@ -28,7 +26,7 @@ export default async function DonHangPage() {
       <div className="mb-5">
         <h1 className="text-2xl font-medium text-ink">Đơn hàng ZENSIP</h1>
         <p className="mt-1 text-sm text-ink-2">
-          TikTok Shop — số liệu thật, đồng bộ trực tiếp từ hệ thống SOVA
+          TikTok Shop — số liệu thật từ hệ thống SOVA, tự cập nhật khi trang đang mở
         </p>
       </div>
 

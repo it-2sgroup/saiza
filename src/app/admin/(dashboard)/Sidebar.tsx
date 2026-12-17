@@ -2,14 +2,28 @@
 
 import { useEffect, useState } from "react";
 import type { Profile } from "@/lib/supabase/profile";
-import { NavLinks, type NavItem } from "./NavLinks";
+import { NavLinks } from "./NavLinks";
 import { SettingsModal } from "./SettingsModal";
 import { LogoutButton } from "./LogoutButton";
+import { CommandPalette } from "./CommandPalette";
 import type { RoleOption } from "@/lib/admin/roleCapabilities";
+import type { NavGroup, NavItem, QuickAction } from "@/lib/admin/adminNav";
 
 const STORAGE_KEY = "admin-sidebar-collapsed";
 
-export function Sidebar({ profile, items, roles }: { profile: Profile; items: NavItem[]; roles: RoleOption[] }) {
+export function Sidebar({
+  profile,
+  groups,
+  sections,
+  actions,
+  roles,
+}: {
+  profile: Profile;
+  groups: NavGroup[];
+  sections: NavItem[];
+  actions: QuickAction[];
+  roles: RoleOption[];
+}) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -27,17 +41,17 @@ export function Sidebar({ profile, items, roles }: { profile: Profile; items: Na
 
   return (
     <aside
-      className={`flex h-full flex-shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-card p-5 transition-[width] duration-300 ease-soft ${
-        collapsed ? "w-[84px]" : "w-64"
+      className={`admin-sidebar flex h-full flex-shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-card px-3 py-4 transition-[width] duration-300 ease-soft ${
+        collapsed ? "w-[76px]" : "w-64"
       }`}
     >
       <div className={`mb-4 flex items-center gap-2.5 px-1 ${collapsed ? "justify-center" : ""}`}>
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-lg font-bold text-white admin-hero-gradient">
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-base font-bold text-white admin-hero-gradient">
           S
         </span>
         {!collapsed && (
-          <div className="flex flex-col gap-0.5">
-            <span className="text-lg font-semibold text-accent">SAIZA</span>
+          <div className="flex flex-col">
+            <span className="text-[15px] font-semibold tracking-[0.02em] text-ink">SAIZA</span>
             <span className="text-xs text-ink-2">Khu quản trị</span>
           </div>
         )}
@@ -47,9 +61,7 @@ export function Sidebar({ profile, items, roles }: { profile: Profile; items: Na
         type="button"
         onClick={toggle}
         aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
-        className={`mb-4 flex items-center gap-2 rounded-full border border-line px-3 py-2 text-xs font-medium text-ink-2 transition-colors duration-300 ease-soft hover:border-ink hover:text-ink ${
-          collapsed ? "justify-center" : ""
-        }`}
+        className={`admin-collapse-toggle mb-3 ${collapsed ? "justify-center" : ""}`}
       >
         <svg
           width="14"
@@ -67,8 +79,10 @@ export function Sidebar({ profile, items, roles }: { profile: Profile; items: Na
         {!collapsed && "Thu gọn"}
       </button>
 
-      {!collapsed && <span className="mb-1 px-3.5 text-[11px] font-semibold tracking-[0.1em] text-ink-2 uppercase">Menu</span>}
-      <NavLinks items={items} collapsed={collapsed} />
+      <div className="mb-4">
+        <CommandPalette sections={sections} actions={actions} compact={collapsed} />
+      </div>
+      <NavLinks groups={groups} collapsed={collapsed} />
 
       <div className="mt-auto flex flex-col gap-1 border-t border-line pt-4">
         <SettingsModal profile={profile} compact={collapsed} roles={roles} />

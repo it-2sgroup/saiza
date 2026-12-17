@@ -1,40 +1,70 @@
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canViewInbox } from "@/lib/admin/permissions";
-import { StatusSelect } from "./StatusSelect";
-import type { ContactSubmission } from "@/lib/admin/types";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { likePattern, orIlike } from "@/lib/admin/searchText";
+import { listHref, listRange, parseListParams, totalPages, type ListConfig, type RawSearchParams } from "@/lib/admin/listParams";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
+import { ContactsTable, type ContactRow } from "./ContactsTable";
 
-export default async function AdminContactInboxPage() {
-  const profile = await getCurrentProfile();
-  if (!profile || !(await canViewInbox(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền xem hộp thư liên hệ.</p>;
+const CONFIG: ListConfig<"created_at" | "name" | "status", "status"> = {
+  sortable: ["created_at", "name", "status"],
+  defaultSort: "created_at",
+  defaultDir: "desc",
+  filters: { status: ["new", "contacted", "archived"] },
+};
+
+const SEARCH_COLUMNS = ["name", "phone", "email", "region"] as const;
+
+export default async function AdminContactInboxPage({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canViewInbox) return <NoPermission what="hộp thư liên hệ" />;
+
+  const params = parseListParams(await searchParams, CONFIG);
+  const { from, to } = listRange(params);
+  const pattern = likePattern(params.q);
+  const supabase = await createClient();
+
+  let rowsQuery = supabase
+    .from("contact_submissions")
+    .select("id, name, phone, email, region, message, status, created_at", { count: "exact" });
+  if (pattern) rowsQuery = rowsQuery.or(orIlike(SEARCH_COLUMNS, pattern));
+  if (params.filters.status) rowsQuery = rowsQuery.eq("status", params.filters.status);
+  rowsQuery = rowsQuery.order(params.sort, { ascending: params.dir === "asc" }).order("id").range(from, to);
+
+  const countFor = (status?: string) => {
+    let q = supabase.from("contact_submissions").select("id", { count: "exact", head: true });
+    if (pattern) q = q.or(orIlike(SEARCH_COLUMNS, pattern));
+    if (status) q = q.eq("status", status);
+    return q;
+  };
+
+  const [{ data, count }, all, fresh, contacted, archived] = await Promise.all([
+    rowsQuery,
+    countFor(),
+    countFor("new"),
+    countFor("contacted"),
+    countFor("archived"),
+  ]);
+  const total = count ?? 0;
+  if ((data ?? []).length === 0 && total > 0 && params.page > 1) {
+    redirect(listHref("/admin/lien-he", params, CONFIG, { page: totalPages(total, params.pageSize) }));
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("contact_submissions").select("*").order("created_at", { ascending: false });
-  const submissions = (data ?? []) as ContactSubmission[];
-
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-medium">Hộp thư liên hệ</h1>
-      <div className="flex flex-col gap-3">
-        {submissions.length === 0 && <p className="text-ink-2">Chưa có yêu cầu liên hệ nào.</p>}
-        {submissions.map((item) => (
-          <div key={item.id} className="flex flex-col gap-3 rounded-card border border-line bg-card p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[15px] font-semibold">{item.name}</span>
-                <span className="text-xs text-ink-2">{[item.phone, item.email, item.region].filter(Boolean).join(" · ")}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-ink-2">{new Date(item.created_at).toLocaleString("vi-VN")}</span>
-                <StatusSelect id={item.id} status={item.status} />
-              </div>
-            </div>
-            {item.message && <p className="text-sm leading-[1.65] text-ink-2">{item.message}</p>}
-          </div>
-        ))}
-      </div>
+    <div>
+      <PageHeader
+        title="Hộp thư liên hệ"
+        description="Yêu cầu khách gửi từ form Liên hệ trên website. Gọi lại khách xong thì đánh dấu “Đã liên hệ” để cả nhóm biết."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Hộp thư liên hệ" }]}
+      />
+      <ContactsTable
+        rows={(data ?? []) as ContactRow[]}
+        total={total}
+        params={params}
+        config={CONFIG}
+        counts={{ all: all.count ?? 0, new: fresh.count ?? 0, contacted: contacted.count ?? 0, archived: archived.count ?? 0 }}
+      />
     </div>
   );
 }

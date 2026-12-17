@@ -1,4 +1,6 @@
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 import { canPublish } from "@/lib/admin/permissions";
 import { flattenDictionary, getAllTextOverridesForAdmin } from "@/lib/content/site-text";
 import { TextGroupsList, type TextGroup } from "./TextGroupsList";
@@ -32,7 +34,7 @@ const GROUP_LABELS: Record<string, string> = {
 export default async function SiteTextPage() {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
+    return <NoPermission what="mục Nội dung chữ" />;
   }
 
   const fields = flattenDictionary();
@@ -59,12 +61,11 @@ export default async function SiteTextPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-medium">Nội dung trang web</h1>
-        <p className="text-ink-2">
-          Chỉnh mọi đoạn chữ hiển thị trên website (cả tiếng Việt và tiếng Anh). Thay đổi có hiệu lực ngay trên trang công khai sau khi lưu.
-        </p>
-      </div>
+      <PageHeader
+        title="Nội dung trang web"
+        description="Chỉnh mọi đoạn chữ hiển thị trên website (cả tiếng Việt và tiếng Anh). Thay đổi có hiệu lực ngay trên trang công khai sau khi lưu."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Nội dung trang web" }]}
+      />
       <TextGroupsList groups={[...byGroup.values()]} />
     </div>
   );

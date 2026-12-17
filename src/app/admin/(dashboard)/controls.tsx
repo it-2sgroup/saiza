@@ -10,8 +10,9 @@ import type { ButtonHTMLAttributes } from "react";
  * the page read as "nút bấm không đồng bộ": no two buttons agreed on what a
  * button looks like, so none of them looked deliberate.
  *
- * Shape follows DESIGN-claude.md's button tokens: 8px radius, 14px/500 label,
- * 40px tall at `md` / 32px at `sm`. Two rules worth keeping when editing this:
+ * Shape: 8px radius, 14px/500 label, 44px tall at `md` (the comfortable
+ * touch/click target for the main actions staff use all day) / 36px at `sm`
+ * for dense rows. Two rules worth keeping when editing this:
  *
  *  - **No motion gimmicks.** The old buttons lifted (`hover:-translate-y-[3px]`)
  *    and shrank on press (`active:scale-[0.97]`). Claude's system encodes
@@ -42,12 +43,12 @@ const VARIANTS = {
 } as const;
 
 const SIZES = {
-  sm: "h-8 gap-1.5 px-3 text-[13px]",
-  md: "h-10 gap-2 px-4 text-sm",
+  sm: "h-9 gap-1.5 px-3 text-[13px]",
+  md: "h-11 gap-2 px-4 text-sm",
   // Square icon-only buttons — same heights, so they line up in a row with
   // labelled buttons of the same size.
-  "icon-sm": "h-8 w-8 justify-center",
-  "icon-md": "h-10 w-10 justify-center",
+  "icon-sm": "h-9 w-9 justify-center",
+  "icon-md": "h-11 w-11 justify-center",
 } as const;
 
 export type BtnVariant = keyof typeof VARIANTS;
@@ -89,13 +90,17 @@ export function Btn({
 }
 
 /**
- * Text inputs, selects and the Combobox trigger. Same 8px radius and 40px
+ * Text inputs, selects and the Combobox trigger. Same 8px radius and 44px
  * height as a `md` Btn, so a field and a button sitting in the same row line
  * up on both axes — they previously didn't, because fieldClasses was
  * redeclared (slightly differently) in three separate files.
  */
 export const inputClasses =
-  "h-10 w-full rounded-lg border border-line bg-card px-3 text-sm text-ink outline-none transition-colors duration-150 placeholder:text-ink-2/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20";
+  "h-11 w-full rounded-lg border border-line bg-card px-3 text-sm text-ink outline-none transition-colors duration-150 placeholder:text-ink-2/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-[invalid=true]:border-red-500";
+
+/** Multi-line text fields: same look as inputClasses, height set by rows. */
+export const textareaClasses =
+  "w-full resize-y rounded-lg border border-line bg-card px-3 py-2.5 text-sm leading-[1.65] text-ink outline-none transition-colors duration-150 placeholder:text-ink-2/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-[invalid=true]:border-red-500";
 
 /**
  * Field label. Deliberately sentence case, not the uppercase +
@@ -106,4 +111,4 @@ export const inputClasses =
 export const labelClasses = "text-[13px] font-medium text-ink-2";
 
 /** Content card. 12px radius per the design system's card tier. */
-export const cardClasses = "rounded-xl border border-line bg-card";
+export const cardClasses = "rounded-xl border border-line bg-card shadow-[var(--admin-shadow-card)]";

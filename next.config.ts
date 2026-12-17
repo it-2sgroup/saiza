@@ -12,12 +12,17 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
-      // Avatar uploads are capped at 2MB in the app; leave headroom for
-      // multipart/form-data boundary overhead on top of that.
-      bodySizeLimit: "3mb",
+      // Site images are capped at 5MB and avatars at 2MB in the app; leave
+      // headroom for multipart/form-data boundary overhead on top of that.
+      bodySizeLimit: "6mb",
     },
+    // 404 page for URLs that match no route (app/global-not-found.tsx): the
+    // app has several root layouts, so no single not-found.tsx covers them.
+    globalNotFound: true,
   },
   images: {
+    // AVIF first (smallest), WebP fallback; the optimiser picks per browser.
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
         protocol: "https",
@@ -28,6 +33,12 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "zkxlyuuicmynshkjdllj.supabase.co",
         pathname: "/storage/v1/object/public/**",
+      },
+      {
+        // YouTube thumbnails for the click-to-play video facades.
+        protocol: "https",
+        hostname: "i.ytimg.com",
+        pathname: "/vi/**",
       },
     ],
   },

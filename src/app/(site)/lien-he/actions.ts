@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientIp, isRateLimited, recordEvent } from "@/lib/admin/rate-limit";
 
 export type ContactFormState = { error: string | null; sent: boolean };
@@ -26,14 +26,28 @@ export async function submitContactForm(_prev: ContactFormState, formData: FormD
   if (!name) {
     return { error: "Vui lòng nhập tên.", sent: false };
   }
+  if (!phone && !email) {
+    return { error: "Vui lòng để lại số điện thoại hoặc email.", sent: false };
+  }
+  if (
+    name.length > 120 ||
+    (phone && phone.length > 30) ||
+    (email && email.length > 200) ||
+    (region && region.length > 120) ||
+    (message && message.length > 4000)
+  ) {
+    return { error: "Nội dung quá dài, vui lòng rút gọn.", sent: false };
+  }
 
   const ip = await getClientIp();
   if (await isRateLimited("contact_submit", ip, MAX_SUBMISSIONS, WINDOW_MINUTES)) {
     return { error: "Bạn đã gửi quá nhiều lần. Vui lòng thử lại sau ít phút.", sent: false };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("contact_submissions").insert({ name, phone, email, region, message });
+  // Inserted by the server only: migration 0025 removes the public insert
+  // policy, so the honeypot, rate limit and length checks above can no longer
+  // be skipped by posting straight to the database with the public key.
+  const { error } = await createAdminClient().from("contact_submissions").insert({ name, phone, email, region, message });
 
   if (error) {
     return { error: "Không gửi được, vui lòng thử lại sau.", sent: false };

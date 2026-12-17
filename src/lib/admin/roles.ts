@@ -1,6 +1,9 @@
 import "server-only";
+import { cache } from "react";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  loadRolesWithFallback,
   resolveRole,
   resolveRoleLabel,
   type RoleOption,
@@ -84,8 +87,14 @@ function fromRow(r: RoleRow): RoleOption {
   };
 }
 
-/** Every role and its capabilities — the single read behind every permission check and the Nhân sự/Danh mục role dropdowns. */
-export async function getRoles(): Promise<RoleOption[]> {
+/** Cache tag for the roles table; invalidated by every role mutation below. */
+export const ROLES_CACHE_TAG = "admin:roles";
+
+// Throws instead of returning FALLBACK: unstable_cache never stores a call
+// that threw, so a transient Supabase error is not frozen into the cache for
+// the next five minutes — loadRolesWithFallback turns it into FALLBACK for
+// this request only.
+async function fetchRolesOrThrow(): Promise<RoleOption[]> {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("roles")
@@ -93,8 +102,31 @@ export async function getRoles(): Promise<RoleOption[]> {
       "code, label, is_super_admin, can_manage_content, can_draft_content, can_access_lark, can_manage_lark_org_wide, can_view_lark_stats, can_view_inbox, can_manage_staff, can_view_sales_analytics",
     )
     .order("sort_order");
-  if (error || !data || data.length === 0) return FALLBACK;
-  return data.map(fromRow);
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error("roles table is empty");
+  return (data as RoleRow[]).map(fromRow);
+}
+
+// Shared across requests: every admin click used to re-read this table up to
+// ~8 times (layout + page + each canX() call). Roles change only through the
+// three mutations below, which invalidate the tag; the 5-minute revalidate is
+// a safety net for edits made directly in the database.
+const getRolesAcrossRequests = unstable_cache(
+  fetchRolesOrThrow,
+  ["admin-roles-v1"],
+  { tags: [ROLES_CACHE_TAG], revalidate: 300 },
+);
+
+/** Every role and its capabilities — the single read behind every permission check and the Nhân sự/Danh mục role dropdowns. Deduplicated per request (React cache) and cached across requests (unstable_cache, tag "admin:roles"). */
+export const getRoles = cache(
+  (): Promise<RoleOption[]> =>
+    loadRolesWithFallback(getRolesAcrossRequests, FALLBACK),
+);
+
+// expire: 0 — a revoked capability must stop working on the very next
+// request, never be served stale while a background refresh runs.
+function invalidateRolesCache(): void {
+  revalidateTag(ROLES_CACHE_TAG, { expire: 0 });
 }
 
 export type RoleMutationState = { error: string | null; success?: boolean };
@@ -151,6 +183,7 @@ export async function addRole(
     if (error.code === "23505") return { error: "Mã vai trò này đã tồn tại." };
     return { error: "Không thêm được. Vui lòng thử lại." };
   }
+  invalidateRolesCache();
   return { error: null, success: true };
 }
 
@@ -165,6 +198,7 @@ export async function updateRole(
     .update({ label, ...toRow(caps) })
     .eq("code", code);
   if (error) return { error: "Không lưu được. Vui lòng thử lại." };
+  invalidateRolesCache();
   return { error: null, success: true };
 }
 
@@ -182,5 +216,6 @@ export async function removeRole(code: string): Promise<RoleMutationState> {
       };
     return { error: "Không xoá được. Vui lòng thử lại." };
   }
+  invalidateRolesCache();
   return { error: null, success: true };
 }

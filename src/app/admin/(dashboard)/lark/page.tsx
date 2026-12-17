@@ -1,5 +1,4 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canAccessLark } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
 import { resolveConfigLabel } from "@/lib/admin/configLists";
 import { Avatar } from "../Avatar";
 import { CreateFileModal } from "./CreateFileModal";
@@ -7,18 +6,19 @@ import { LarkSettingsModal } from "./LarkSettingsModal";
 import { NamingPreviewBox } from "./NamingPreviewBox";
 import { HistoryModal } from "./HistoryModal";
 import { OverviewModal } from "./OverviewModal";
-import { DashboardModal, DonutCard } from "./DashboardModal";
+import { DashboardModalLazy, DonutCardLazy } from "./LarkChartsLazy";
 import { ADOPTION_COLORS } from "./chartColors";
 import { AppSwitcher } from "./AppSwitcher";
 import { DriveExplorer } from "./DriveExplorer";
-import { LarkTabs, LarkTabPanel } from "./LarkTabs";
+import { LarkTabNav } from "./LarkTabs";
 import { LarkRealtimeSync } from "./LarkRealtimeSync";
 import { RecentFilesList } from "./RecentFilesList";
 import { TrashTab } from "./TrashTab";
 import { StatTile } from "../StatTile";
 import { Btn, cardClasses } from "../controls";
 import { countNoun, type LarkFileType } from "@/lib/lark/fileTypes";
-import { getLarkPageData } from "./data";
+import { getLarkPageData, parseLarkTab, type LarkTab } from "./data";
+import { NoPermission } from "../NoPermission";
 
 const NAMING_PARTS: {
   key: "includeDept" | "includeDocType" | "includeDate" | "includeVersion";
@@ -41,16 +41,18 @@ const QUICK_CREATE_TYPES: {
   { type: "folder", label: "Thư mục", badgeClassName: "bg-amber-500" },
 ];
 
-export default async function AdminLarkPage() {
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
-  }
-  if (!(await canAccessLark(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
-  }
+export default async function AdminLarkPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canAccessLark) return <NoPermission what="mục Tạo file Lark" />;
+  const { profile, caps } = session;
+  const requestedTab = parseLarkTab((await searchParams).tab, caps.canViewLarkStats);
 
   const {
+    tab,
     isAdmin,
     larkApps,
     activeAppKey,
@@ -70,9 +72,9 @@ export default async function AdminLarkPage() {
     departments,
     orgCodes,
     docTypes,
-  } = await getLarkPageData(profile);
+  } = await getLarkPageData(profile, requestedTab);
 
-  const overviewTab = (
+  const overviewTab = () => (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {isAdmin && (
@@ -172,7 +174,7 @@ export default async function AdminLarkPage() {
           </div>
 
           {isAdmin && dashboardData && (
-            <DonutCard
+            <DonutCardLazy
               title="Nhân viên dùng hệ thống"
               data={[
                 {
@@ -194,7 +196,7 @@ export default async function AdminLarkPage() {
     </div>
   );
 
-  const mineTab = (
+  const mineTab = () => (
     <HistoryModal
       inline
       rows={historyRows}
@@ -206,7 +208,7 @@ export default async function AdminLarkPage() {
     />
   );
 
-  const driveTab = (
+  const driveTab = () => (
     <DriveExplorer
       key={activeAppKey}
       inline
@@ -222,12 +224,12 @@ export default async function AdminLarkPage() {
     />
   );
 
-  const trashTab = <TrashTab rows={trashRows} />;
+  const trashTab = () => <TrashTab rows={trashRows} />;
 
-  const statsTab = isAdmin ? (
+  const statsTab = () => isAdmin ? (
     <div className="flex flex-col gap-6">
       {dashboardData && (
-        <DashboardModal inline data={dashboardData} departments={departments} />
+        <DashboardModalLazy inline data={dashboardData} departments={departments} />
       )}
       <div className="flex flex-col gap-3 border-t border-line pt-6">
         <h2 className="text-sm font-semibold tracking-[0.06em] text-ink-2 uppercase">
@@ -293,28 +295,23 @@ export default async function AdminLarkPage() {
         </div>
       </div>
 
-      <LarkTabs>
-        <LarkTabPanel key="overview" label="Tổng quan">
-          {overviewTab}
-        </LarkTabPanel>
-        <LarkTabPanel key="mine" label="File của tôi">
-          {mineTab}
-        </LarkTabPanel>
-        <LarkTabPanel key="drive" label="Drive">
-          {driveTab}
-        </LarkTabPanel>
-        <LarkTabPanel
-          key="trash"
-          label={`Thùng rác${trashRows.length > 0 ? ` (${trashRows.length})` : ""}`}
-        >
-          {trashTab}
-        </LarkTabPanel>
-        {isAdmin && (
-          <LarkTabPanel key="stats" label="Thống kê">
-            {statsTab}
-          </LarkTabPanel>
-        )}
-      </LarkTabs>
+      <LarkTabNav
+        active={tab}
+        tabs={[
+          { key: "overview", label: "Tổng quan" },
+          { key: "mine", label: "File của tôi" },
+          { key: "drive", label: "Drive" },
+          { key: "trash", label: `Thùng rác${trashRows.length > 0 ? ` (${trashRows.length})` : ""}` },
+          ...(isAdmin ? [{ key: "stats" as LarkTab, label: "Thống kê" }] : []),
+        ]}
+      />
+      <div>
+        {tab === "overview" && overviewTab()}
+        {tab === "mine" && mineTab()}
+        {tab === "drive" && driveTab()}
+        {tab === "trash" && trashTab()}
+        {tab === "stats" && statsTab()}
+      </div>
     </div>
   );
 }

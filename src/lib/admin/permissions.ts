@@ -5,13 +5,23 @@ import { resolveRole } from "./roleCapabilities";
 // Every check here used to be a hardcoded switch on the exact string
 // "admin"/"editor"/"contributor". Roles are now admin-editable (a `roles`
 // table, see supabase/migrations/0019_custom_roles.sql), so each function
-// reads its answer from that role's capability flags instead — a fresh
-// small read per call rather than caching, since roles change rarely and
-// this table is tiny (a handful of rows).
+// reads its answer from that role's capability flags instead. getRoles() is
+// cached per request (React cache) and across requests (unstable_cache, tag
+// "admin:roles", invalidated by every role mutation), so calling several of
+// these in one request costs one lookup, not one query each. New code can use
+// getMyCapabilities() (capabilities.ts) to get every flag at once.
 
 export async function canPublish(role: string): Promise<boolean> {
   const roles = await getRoles();
   return resolveRole(role, roles).canManageContent;
+}
+
+// Writing drafts of news and job posts. Publishing stays canPublish; RLS
+// also enforces this, but the action must not rely on RLS alone.
+export async function canDraftContent(role: string): Promise<boolean> {
+  const roles = await getRoles();
+  const caps = resolveRole(role, roles);
+  return caps.canDraftContent || caps.canManageContent;
 }
 
 export async function canDelete(role: string): Promise<boolean> {

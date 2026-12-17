@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/public";
+import { CONTENT_TAGS } from "./cacheTags";
+import { cachedRead } from "./cached";
 import type { Dictionary, Locale } from "@/lib/i18n/types";
 import { vi } from "@/lib/i18n/vi";
 import { en } from "@/lib/i18n/en";
@@ -79,23 +81,44 @@ export function flattenDictionary(): TextField[] {
   return out;
 }
 
-export const getTextOverrides = cache(async (): Promise<Record<string, { vi: string; en: string }>> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("site_text").select("key, value_vi, value_en");
-  const map: Record<string, { vi: string; en: string }> = {};
-  for (const row of data ?? []) map[row.key] = { vi: row.value_vi, en: row.value_en };
-  return map;
-});
+type TextOverrides = Record<string, { vi: string; en: string }>;
 
+const readTextOverrides = cachedRead(
+  "site_text",
+  [CONTENT_TAGS.text],
+  async (): Promise<TextOverrides> => {
+    const { data, error } = await createPublicClient().from("site_text").select("key, value_vi, value_en");
+    if (error) throw error;
+    const map: TextOverrides = {};
+    for (const row of data ?? []) map[row.key] = { vi: row.value_vi, en: row.value_en };
+    return map;
+  },
+  () => ({}),
+);
+
+// Shared across requests via the data cache (tag CONTENT_TAGS.text), deduped
+// within one request by React cache().
+export const getTextOverrides = cache(readTextOverrides);
+
+const UNSAFE_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+
+// Applies one override onto the dictionary copy. A stale or malformed key
+// (a section removed from the code, a typo, `__proto__`) is skipped instead
+// of throwing: one bad row must never take every public page down.
 function setPath(obj: Record<string, unknown>, path: string[], value: string) {
+  if (path.length === 0 || path.some((seg) => UNSAFE_SEGMENTS.has(seg))) return;
   let node: unknown = obj;
   for (let i = 0; i < path.length - 1; i++) {
+    if (!node || typeof node !== "object" || !Object.hasOwn(node, path[i])) return;
     node = (node as Record<string, unknown>)[path[i]];
   }
-  (node as Record<string, unknown>)[path[path.length - 1]] = value;
+  const last = path[path.length - 1];
+  if (!node || typeof node !== "object" || !Object.hasOwn(node, last)) return;
+  if (typeof (node as Record<string, unknown>)[last] !== "string") return;
+  (node as Record<string, unknown>)[last] = value;
 }
 
-export async function getDictionary(locale: Locale): Promise<Dictionary> {
+export const getDictionary = cache(async (locale: Locale): Promise<Dictionary> => {
   const base: Dictionary = JSON.parse(JSON.stringify(locale === "vi" ? vi : en));
   const overrides = await getTextOverrides();
 
@@ -106,7 +129,7 @@ export async function getDictionary(locale: Locale): Promise<Dictionary> {
   }
 
   return base;
-}
+});
 
 // Admin-only: reads every override row directly via the service-role client
 // (bypasses RLS, used from the admin dashboard where the caller's role has

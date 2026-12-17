@@ -1,217 +1,167 @@
-"use client";
-
 import Link from "next/link";
-import { useLanguage } from "@/lib/i18n/LanguageProvider";
 import { Container } from "@/components/ui/Container";
 import { SaizaLogo } from "@/components/ui/SaizaLogo";
 import { LinkButton } from "@/components/ui/Button";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { phoneToTelHref } from "@/lib/phone";
-
-const PRODUCT_LINKS = [
-  { key: "drum-cleaner", label: { vi: "Bột vệ sinh lồng giặt", en: "Drum cleaner" } },
-  { key: "multi-cleaner", label: { vi: "Tẩy đa năng", en: "Multi-purpose cleaner" } },
-  { key: "bathroom-spray", label: { vi: "Xịt vệ sinh nhà tắm", en: "Bathroom spray" } },
-  { key: "kitchen-spray", label: { vi: "Xịt tẩy bếp đa năng", en: "Kitchen spray" } },
-  { key: "fridge-spray", label: { vi: "Xịt tủ lạnh SU", en: "SU fridge spray" } },
-  { key: "delicate-wash", label: { vi: "Nước giặt đồ lót", en: "Delicate wash" } },
-] as const;
-
-const SOCIAL_ICONS = [
-  {
-    title: "Facebook",
-    variant: "stroke" as const,
-    viewBox: "0 0 24 24",
-    path: "M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z",
-  },
-  {
-    title: "Zalo",
-    variant: "fill" as const,
-    viewBox: "27.4 27 64 64",
-    path: "M48,41.7v5h16.2l-16,19.8c-0.5,0.7-0.9,1.4-0.9,3v1.3h22.1c1.1,0,2-0.9,2-2v-2.7h-17l15.9-20c0.9-1.3,1-2.4,1-3.7l0-0.7H48z",
-  },
-  {
-    title: "TikTok",
-    variant: "fill" as const,
-    viewBox: "0 0 448 512",
-    path: "M448,209.91a210.06,210.06,0,0,1-122.77-39.25V349.38A162.55,162.55,0,1,1,185,188.31V278.2a74.62,74.62,0,1,0,52.23,71.18V0l88,0a121.18,121.18,0,0,0,1.86,22.17h0A122.18,122.18,0,0,0,381,102.39a121.43,121.43,0,0,0,67,20.14Z",
-  },
-];
-
-const CONTACT_ICONS = {
-  phone: "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z",
-  mail: "M4 4h16v16H4V4Z M22 6l-10 7L2 6",
-  pin: "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
-};
-
-function ContactIcon({ path }: { path: string }) {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={path} />
-    </svg>
-  );
-}
+import type { Dictionary, Locale } from "@/lib/i18n/types";
+import type { SiteConfig } from "@/lib/content/site-config";
+import type { PublicProduct } from "@/lib/content/products";
 
 type FooterProps = {
+  t: Dictionary;
+  locale: Locale;
   logoSrc?: string;
-  phone: string;
-  email: string;
-  office1Address: string;
-  office2Address: string;
-  facebookUrl: string;
-  zaloUrl: string;
-  tiktokUrl: string;
+  config: SiteConfig;
+  products: PublicProduct[];
 };
 
-export function Footer({
-  logoSrc,
-  phone,
-  email,
-  office1Address,
-  office2Address,
-  facebookUrl,
-  zaloUrl,
-  tiktokUrl,
-}: FooterProps) {
-  const { t, locale } = useLanguage();
-  const socialHrefs: Record<string, string> = { Facebook: facebookUrl, Zalo: zaloUrl, TikTok: tiktokUrl };
+const linkClass =
+  "inline-flex min-h-11 items-center text-small text-white/75 transition-colors hover:text-white focus-on-dark sm:min-h-9";
+
+export function Footer({ t, locale, logoSrc, config, products }: FooterProps) {
+  const socials: { name: string; href: string; icon: IconName }[] = [
+    { name: "Facebook", href: config.facebookUrl, icon: "facebook" as const },
+    { name: "Zalo", href: config.zaloUrl, icon: "zalo" as const },
+    { name: "TikTok", href: config.tiktokUrl, icon: "tiktok" as const },
+  ].filter((s) => s.href && s.href !== "#");
+
+  const shops = [
+    { name: "Shopee", href: config.shopeeUrl },
+    { name: "TikTok Shop", href: config.tiktokShopUrl },
+    { name: "Lazada", href: config.lazadaUrl },
+  ].filter((s) => s.href);
 
   return (
-    <footer className="relative overflow-hidden bg-ink text-white/68">
-      <div className="absolute top-0 right-0 left-0 h-[3px] bg-gradient-to-r from-highlight via-accent-2 to-transparent" />
-      <div className="pointer-events-none absolute -top-32 -left-24 h-80 w-80 rounded-full bg-accent-2/25 blur-[100px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-highlight/15 blur-[100px]" aria-hidden="true" />
-
-      <Container className="relative pt-14">
-        <div className="relative flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-accent to-accent-2 px-8 py-9 text-center shadow-[0_24px_48px_rgba(9,26,27,0.35)] sm:flex-row sm:justify-between sm:text-left">
-          <div
-            className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full bg-highlight/25 blur-[60px]"
-            aria-hidden="true"
-          />
-          <div className="relative flex flex-col gap-1.5">
-            <h2 className="text-[22px] leading-[1.25] font-medium text-white sm:text-[26px]">{t.footer.ctaTitle}</h2>
-            <p className="max-w-[440px] text-[14.5px] leading-[1.6] text-white/78">{t.footer.ctaSubtitle}</p>
+    <footer id="site-footer" className="focus-on-dark relative mt-auto overflow-hidden bg-navy-deep text-white/75">
+      <Container className="pt-section">
+        <div className="flex flex-col gap-6 border-b border-white/12 pb-12 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex max-w-xl flex-col gap-3">
+            <h2 className="font-display text-h2 font-semibold text-balance text-white">{t.footer.ctaTitle}</h2>
+            <p className="text-lead text-white/75">{t.footer.ctaSubtitle}</p>
           </div>
-          <LinkButton href="/lien-he" variant="light" className="relative flex-shrink-0">
-            {t.footer.ctaButton}
-          </LinkButton>
+          <div className="flex flex-wrap gap-3">
+            <LinkButton href="/lien-he" variant="light" size="lg">
+              {t.footer.ctaButton}
+              <Icon name="arrowRight" size={18} />
+            </LinkButton>
+            <LinkButton href={phoneToTelHref(config.phone)} variant="outlineLight" size="lg">
+              <Icon name="phone" size={18} />
+              {config.phone}
+            </LinkButton>
+          </div>
         </div>
       </Container>
 
-      <Container className="relative grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-10 pt-14 pb-8">
-        <div className="flex flex-col gap-4.5">
-          <div className="flex items-center gap-3">
-            <SaizaLogo tone="light" src={logoSrc} className="h-13" />
-          </div>
-          <p className="max-w-[26ch] text-[15.5px] leading-[1.6] text-white/55 italic">{t.footer.tagline}</p>
-          <div className="mt-1 flex gap-2.5">
-            {SOCIAL_ICONS.map((social) => {
-              const href = socialHrefs[social.title];
-              const external = href.startsWith("http");
-              return (
-                <a
-                  key={social.title}
-                  href={href}
-                  target={external ? "_blank" : undefined}
-                  rel={external ? "noopener" : undefined}
-                  title={social.title}
-                  aria-label={social.title}
-                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/20 bg-white/5 transition-all duration-300 hover:-translate-y-[2px] hover:border-accent-2 hover:bg-accent-2"
-                >
-                  {social.variant === "fill" ? (
-                    <svg width="15" height="15" viewBox={social.viewBox} fill="#fff">
-                      <path d={social.path} />
-                    </svg>
-                  ) : (
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox={social.viewBox}
-                      fill="none"
-                      stroke="#fff"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d={social.path} />
-                    </svg>
-                  )}
-                </a>
-              );
-            })}
-          </div>
+      <Container className="grid grid-cols-1 gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1.4fr]">
+        <div className="flex flex-col gap-5">
+          <SaizaLogo tone="light" src={logoSrc} className="h-10 self-start" />
+          <p className="max-w-[28ch] text-body text-white/70">{t.footer.tagline}</p>
+          {socials.length > 0 && (
+            <ul className="flex gap-2.5">
+              {socials.map((social) => (
+                <li key={social.name}>
+                  <a
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={social.name}
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white transition-colors hover:border-white hover:bg-white/10"
+                  >
+                    <Icon name={social.icon} size={social.icon === "zalo" ? 22 : 17} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        <div className="flex flex-col gap-3.5">
-          <h3 className="mb-0.5 border-b border-white/14 pb-2.5 text-[12.5px] tracking-[0.14em] text-white uppercase">
+        <nav aria-labelledby="footer-about">
+          <h3 id="footer-about" className="mb-3 text-eyebrow font-semibold text-white uppercase">
             {t.footer.aboutHeading}
           </h3>
-          <Link href="/gioi-thieu" className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2">
-            {t.nav.about}
-          </Link>
-          <Link href="/doi-tac-dai-ly" className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2">
-            {t.nav.partners}
-          </Link>
-          <Link href="/tin-tuc" className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2">
-            {t.nav.news}
-          </Link>
-          <Link href="/hoat-dong" className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2">
-            {t.nav.activities}
-          </Link>
-          <Link href="/tuyen-dung" className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2">
-            {t.nav.careers}
-          </Link>
-        </div>
+          <ul className="flex flex-col">
+            {(
+              [
+                ["/gioi-thieu", t.nav.about],
+                ["/doi-tac-dai-ly", t.nav.partners],
+                ["/tin-tuc", t.nav.news],
+                ["/hoat-dong", t.nav.activities],
+                ["/tuyen-dung", t.nav.careers],
+                ["/lien-he", t.nav.contact],
+              ] as const
+            ).map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className={linkClass}>
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        <div className="flex flex-col gap-3.5">
-          <h3 className="mb-0.5 border-b border-white/14 pb-2.5 text-[12.5px] tracking-[0.14em] text-white uppercase">
+        <nav aria-labelledby="footer-products">
+          <h3 id="footer-products" className="mb-3 text-eyebrow font-semibold text-white uppercase">
             {t.footer.productsHeading}
           </h3>
-          {PRODUCT_LINKS.map((link) => (
-            <Link
-              key={link.key}
-              href="/san-pham"
-              className="w-fit text-sm transition-all hover:translate-x-[3px] hover:text-accent-2"
-            >
-              {link.label[locale]}
-            </Link>
-          ))}
-        </div>
+          <ul className="flex flex-col">
+            {products.slice(0, 6).map((product) => (
+              <li key={product.id}>
+                <Link href={`/san-pham/${product.slug}`} className={linkClass}>
+                  {product.name[locale] || product.name.vi}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {shops.length > 0 && (
+            <>
+              <h3 className="mt-6 mb-3 text-eyebrow font-semibold text-white uppercase">{t.footer.shopHeading}</h3>
+              <ul className="flex flex-wrap gap-2">
+                {shops.map((shop) => (
+                  <li key={shop.name}>
+                    <a
+                      href={shop.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-4 text-small font-medium text-white transition-colors hover:border-white hover:bg-white/10"
+                    >
+                      {shop.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </nav>
 
-        <div className="flex flex-col gap-4">
-          <h3 className="mb-0.5 border-b border-white/14 pb-2.5 text-[12.5px] tracking-[0.14em] text-white uppercase">
-            {t.footer.contactHeading}
-          </h3>
-          <a
-            href={phoneToTelHref(phone)}
-            className="flex items-center gap-3 text-sm font-semibold text-white transition-colors hover:text-accent-2"
-          >
-            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-accent-2">
-              <ContactIcon path={CONTACT_ICONS.phone} />
-            </span>
-            {phone}
-          </a>
-          <a href={`mailto:${email}`} className="flex items-center gap-3 text-sm transition-colors hover:text-accent-2">
-            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-accent-2">
-              <ContactIcon path={CONTACT_ICONS.mail} />
-            </span>
-            {email}
-          </a>
-          <div className="flex items-start gap-3 text-[13.5px] leading-[1.6]">
-            <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-accent-2">
-              <ContactIcon path={CONTACT_ICONS.pin} />
-            </span>
-            <span>{office1Address}</span>
-          </div>
-          <div className="flex items-start gap-3 text-[13.5px] leading-[1.6]">
-            <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-accent-2">
-              <ContactIcon path={CONTACT_ICONS.pin} />
-            </span>
-            <span>{office2Address}</span>
-          </div>
+        <div>
+          <h3 className="mb-3 text-eyebrow font-semibold text-white uppercase">{t.footer.contactHeading}</h3>
+          <address className="flex flex-col gap-3 not-italic">
+            <a href={phoneToTelHref(config.phone)} className="flex min-h-11 items-center gap-3 text-body font-semibold text-white hover:text-wash">
+              <Icon name="phone" size={18} className="shrink-0 text-accent-2" />
+              {config.phone}
+            </a>
+            <a href={`mailto:${config.email}`} className="flex min-h-11 items-center gap-3 text-small break-all hover:text-white">
+              <Icon name="mail" size={18} className="shrink-0 text-accent-2" />
+              {config.email}
+            </a>
+            {[
+              [t.offices.hcm, config.office1Address],
+              [t.offices.danang, config.office2Address],
+            ].map(([label, address]) => (
+              <p key={label} className="flex gap-3 text-small">
+                <Icon name="pin" size={18} className="mt-0.5 shrink-0 text-accent-2" />
+                <span>
+                  <span className="block font-semibold text-white">{label}</span>
+                  {address}
+                </span>
+              </p>
+            ))}
+          </address>
         </div>
       </Container>
 
-      <Container className="relative flex flex-wrap justify-between gap-2.5 border-t border-white/12 pt-5.5 pb-9 text-[12.5px] text-white/60">
+      <Container className="flex flex-col gap-2 border-t border-white/12 py-6 text-small text-white/60 sm:flex-row sm:justify-between">
         <span>{t.footer.copyright}</span>
         <span>{t.footer.credit}</span>
       </Container>

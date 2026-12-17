@@ -1,15 +1,14 @@
 import { redirect } from "next/navigation";
+import { hasDisplayAccess } from "@/lib/admin/displayToken";
+import { UnlockForm } from "./UnlockForm";
 
-// Lối tắt ngắn để gõ bằng điều khiển TV — KHÔNG gắn link ở bất kỳ đâu trong
-// site (cố ý "giấu kín", chỉ người biết đường dẫn mới vào), chuyển hướng
-// sang /display/don-hang kèm sẵn token nên không phải gõ tay cả URL dài.
-// Đổi sang redirect() tới trang display khác nếu sau này có thêm màn hình.
-//
-// force-dynamic: đọc DISPLAY_ORDERS_TOKEN tại thời điểm truy cập, không bake
-// cứng lúc build — đổi token trên Vercel có hiệu lực ngay, không cần deploy lại.
+// Lối tắt ngắn để gõ bằng điều khiển TV. TV đã nhập mã một lần (có cookie)
+// thì chuyển thẳng sang /display/don-hang; chưa có thì hiện ô nhập mã.
+// Không bao giờ đưa mã vào URL chuyển hướng: trước đây ai mở /tv cũng nhận
+// được mã và đọc được dữ liệu đơn hàng.
 export const dynamic = "force-dynamic";
 
-export default function TvShortcutPage() {
-  const token = process.env.DISPLAY_ORDERS_TOKEN;
-  redirect(`/display/don-hang${token ? `?token=${encodeURIComponent(token)}` : ""}`);
+export default async function TvShortcutPage() {
+  if (await hasDisplayAccess(null)) redirect("/display/don-hang");
+  return <UnlockForm />;
 }

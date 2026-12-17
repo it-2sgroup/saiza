@@ -1,18 +1,17 @@
+import { cx } from "./cx";
+
 type SectionHeadingProps = {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   align?: "left" | "center";
   tone?: "ink" | "light";
   as?: "h1" | "h2";
-  size?: "lg" | "md";
+  /** Optional link or control shown at the end of the heading row. */
+  action?: React.ReactNode;
+  id?: string;
   className?: string;
 };
-
-const SIZE_CLASSES = {
-  lg: "text-[clamp(34px,4vw,56px)]",
-  md: "text-[clamp(30px,3.4vw,44px)]",
-} as const;
 
 export function SectionHeading({
   eyebrow,
@@ -21,21 +20,46 @@ export function SectionHeading({
   align = "left",
   tone = "ink",
   as = "h2",
-  size = "lg",
-  className = "",
+  action,
+  id,
+  className,
 }: SectionHeadingProps) {
   const Heading = as;
-  const isCenter = align === "center";
-  const eyebrowColor = tone === "light" ? "text-white/55" : "text-accent";
-  const subtitleColor = tone === "light" ? "text-white/66" : "text-ink-2";
-
+  const center = align === "center";
   return (
     <div
-      className={`flex max-w-[620px] flex-col gap-3.5 ${isCenter ? "mx-auto items-center text-center" : ""} ${className}`}
+      className={cx(
+        "flex flex-wrap items-end justify-between gap-x-8 gap-y-5",
+        center && "justify-center text-center",
+        className,
+      )}
     >
-      <span className={`text-xs font-semibold tracking-[0.18em] uppercase ${eyebrowColor}`}>{eyebrow}</span>
-      <Heading className={`font-medium leading-[1.06] tracking-[-0.028em] ${SIZE_CLASSES[size]}`}>{title}</Heading>
-      {subtitle && <p className={`text-base leading-[1.75] ${subtitleColor}`}>{subtitle}</p>}
+      <div className={cx("flex max-w-2xl flex-col gap-3", center && "items-center")}>
+        {eyebrow && (
+          <span
+            className={cx(
+              "text-eyebrow font-semibold uppercase",
+              tone === "light" ? "text-white/75" : "text-accent",
+            )}
+          >
+            {eyebrow}
+          </span>
+        )}
+        <Heading
+          id={id}
+          className={cx(
+            "font-display font-semibold text-balance",
+            as === "h1" ? "text-h1" : "text-h2",
+            tone === "light" ? "text-white" : "text-ink",
+          )}
+        >
+          {title}
+        </Heading>
+        {subtitle && (
+          <p className={cx("text-lead text-pretty", tone === "light" ? "text-white/78" : "text-ink-2")}>{subtitle}</p>
+        )}
+      </div>
+      {action}
     </div>
   );
 }

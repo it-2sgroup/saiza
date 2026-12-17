@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canManageStaff } from "@/lib/admin/permissions";
+import { canManageStaff, isSuperAdmin } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAuditLog } from "@/lib/admin/audit";
 import { getConfigLists } from "@/lib/admin/configLists";
@@ -73,8 +73,14 @@ export async function inviteStaffAccount(
     return { error: "Nhập đầy đủ họ tên và email.", success: false };
   }
   const roles = await getRoles();
-  if (!roles.some((r) => r.code === role)) {
+  const chosenRole = roles.find((r) => r.code === role);
+  if (!chosenRole) {
     return { error: "Vai trò không hợp lệ.", success: false };
+  }
+  // Only a super admin may create another super admin: "manage staff" must
+  // not be a back door to the top tier.
+  if (chosenRole.isSuperAdmin && !(await isSuperAdmin(profile.role))) {
+    return { error: "Chỉ quản trị viên cấp cao mới được cấp vai trò này.", success: false };
   }
   if (department) {
     const { departments } = await getConfigLists();
@@ -142,6 +148,9 @@ export async function inviteStaffAccount(
 export async function updateStaffRole(id: string, formData: FormData) {
   const profile = await getCurrentProfile();
   if (!profile || !(await canManageStaff(profile.role))) return;
+  // Nobody changes their own role: a staff manager could otherwise promote
+  // themselves to super admin.
+  if (id === profile.id) return;
 
   const role = String(formData.get("role") ?? "");
   const roles = await getRoles();
@@ -149,6 +158,11 @@ export async function updateStaffRole(id: string, formData: FormData) {
   if (!newRole) return;
 
   const admin = createAdminClient();
+
+  // Granting OR removing the super-admin tier is a super-admin decision.
+  const { data: targetRow } = await admin.from("profiles").select("role").eq("id", id).maybeSingle();
+  const targetRole = roles.find((r) => r.code === targetRow?.role);
+  if ((newRole.isSuperAdmin || targetRole?.isSuperAdmin) && !(await isSuperAdmin(profile.role))) return;
 
   // Same protection as deleteStaffAccount, extended to cover demotion —
   // moving the last super-admin-capable person to a lesser role leaves the
@@ -230,6 +244,9 @@ export async function deleteStaffAccount(
   const roles = await getRoles();
   const targetRole = roles.find((r) => r.code === target?.role);
 
+  if (targetRole?.isSuperAdmin && !(await isSuperAdmin(profile.role))) {
+    return { error: "Chỉ quản trị viên cấp cao mới xoá được tài khoản này." };
+  }
   if (targetRole?.isSuperAdmin && (await countSuperAdmins(admin)) <= 1) {
     return { error: "Không thể xoá quản trị viên duy nhất còn lại." };
   }

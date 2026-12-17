@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/public";
+import { CONTENT_TAGS } from "./cacheTags";
+import { cachedRead } from "./cached";
 
 export type ConfigField = {
   key: string;
@@ -21,6 +23,14 @@ export const DEFAULT_SITE_CONFIG: Record<string, string> = {
   "social.zalo_url": "https://zalo.me/2370206612544279169",
   "social.messenger_url": "https://m.me/2sgroup",
   "social.tiktok_url": "https://www.tiktok.com/@saizavn",
+  // Shop links behind every "Mua trên …" button. The Shopee default is
+  // SAIZA's own shop id (#1023476268, the shop the stats in
+  // lib/data/realStats.ts come from); the TikTok one is the brand account
+  // until staff paste the TikTok Shop showcase link. Lazada has no default:
+  // its button only shows once a link is set in the admin.
+  "shop.shopee_url": "https://shopee.vn/shop/1023476268",
+  "shop.tiktok_shop_url": "https://www.tiktok.com/@saizavn",
+  "shop.lazada_url": "",
   "careers.apply_form_url": "https://2sgroupvn.sg.larksuite.com/share/base/form/shrlg08JW1HYgZPly5PXA05WRC6",
   "home.video_ids": "SDRusknEKEo,BiLv4eZFBGA,1f-PmFE3zeg",
 };
@@ -46,6 +56,19 @@ export const SITE_CONFIG_CATALOG: ConfigField[] = [
   { key: "social.zalo_url", group: "Mạng xã hội", label: "Link Zalo" },
   { key: "social.messenger_url", group: "Mạng xã hội", label: "Link Messenger" },
   { key: "social.tiktok_url", group: "Mạng xã hội", label: "Link TikTok" },
+  { key: "shop.shopee_url", group: "Gian hàng", label: "Link gian hàng Shopee", placeholder: "https://shopee.vn/..." },
+  {
+    key: "shop.tiktok_shop_url",
+    group: "Gian hàng",
+    label: "Link gian hàng TikTok Shop",
+    placeholder: "https://www.tiktok.com/@...",
+  },
+  {
+    key: "shop.lazada_url",
+    group: "Gian hàng",
+    label: "Link gian hàng Lazada (để trống = ẩn nút)",
+    placeholder: "https://www.lazada.vn/shop/...",
+  },
   { key: "careers.apply_form_url", group: "Tuyển dụng", label: "Link form ứng tuyển (Lark)" },
   {
     key: "home.video_ids",
@@ -66,21 +89,31 @@ export type SiteConfig = {
   zaloUrl: string;
   messengerUrl: string;
   tiktokUrl: string;
+  shopeeUrl: string;
+  tiktokShopUrl: string;
+  lazadaUrl: string;
   applyFormUrl: string;
   videoIds: string[];
 };
 
 export type OfficeConfig = { id: "hcm" | "danang"; address: string; mapSrc: string };
 
-export const getSiteConfigOverrides = cache(async (): Promise<Record<string, string>> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("site_config").select("key, value");
-  const map: Record<string, string> = {};
-  for (const row of data ?? []) map[row.key] = row.value;
-  return map;
-});
+const readSiteConfigOverrides = cachedRead(
+  "site_config",
+  [CONTENT_TAGS.config],
+  async (): Promise<Record<string, string>> => {
+    const { data, error } = await createPublicClient().from("site_config").select("key, value");
+    if (error) throw error;
+    const map: Record<string, string> = {};
+    for (const row of data ?? []) map[row.key] = row.value;
+    return map;
+  },
+  () => ({}),
+);
 
-export async function getSiteConfig(): Promise<SiteConfig> {
+export const getSiteConfigOverrides = cache(readSiteConfigOverrides);
+
+export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
   const overrides = await getSiteConfigOverrides();
   const val = (key: string) => overrides[key] || DEFAULT_SITE_CONFIG[key] || "";
 
@@ -95,13 +128,16 @@ export async function getSiteConfig(): Promise<SiteConfig> {
     zaloUrl: val("social.zalo_url"),
     messengerUrl: val("social.messenger_url"),
     tiktokUrl: val("social.tiktok_url"),
+    shopeeUrl: val("shop.shopee_url"),
+    tiktokShopUrl: val("shop.tiktok_shop_url"),
+    lazadaUrl: val("shop.lazada_url"),
     applyFormUrl: val("careers.apply_form_url"),
     videoIds: val("home.video_ids")
       .split(",")
       .map((s) => s.trim())
-      .filter(Boolean),
+      .filter((id) => /^[\w-]{6,20}$/.test(id)),
   };
-}
+});
 
 export async function getOfficesConfig(): Promise<OfficeConfig[]> {
   const config = await getSiteConfig();

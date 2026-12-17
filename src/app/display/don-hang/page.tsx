@@ -1,4 +1,4 @@
-import { isValidDisplayToken } from "@/lib/admin/displayToken";
+import { hasDisplayAccess, isValidDisplayToken } from "@/lib/admin/displayToken";
 import { getOrderList, getOrderStats, ZENSIP_SHOP_ID } from "@/lib/admin/tiktokOrders";
 import { DisplayOrders } from "./DisplayOrders";
 
@@ -19,7 +19,7 @@ export default async function DisplayDonHangPage({
 }) {
   const { token } = await searchParams;
 
-  if (!isValidDisplayToken(token)) {
+  if (!(await hasDisplayAccess(token))) {
     return (
       <div className="dpo-page">
         <p className="dpo-empty">Không có quyền truy cập trang này.</p>
@@ -32,5 +32,5 @@ export default async function DisplayDonHangPage({
     getOrderList(ZENSIP_SHOP_ID, 50),
   ]);
 
-  return <DisplayOrders initialStats={stats} initialOrders={orders} token={token!} />;
+  return <DisplayOrders initialStats={stats} initialOrders={orders} token={isValidDisplayToken(token) ? token! : null} />;
 }
