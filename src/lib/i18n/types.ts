@@ -9,6 +9,11 @@ export type Dictionary = {
     backToTop: string;
     scrollToBottom: string;
     since: string;
+    skipToContent: string;
+    menuOpen: string;
+    menuClose: string;
+    language: string;
+    externalLink: string;
   };
   meta: {
     title: string;
@@ -29,6 +34,7 @@ export type Dictionary = {
     careers: string;
     contact: string;
     cta: string;
+    shopNow: string;
   };
   home: {
     hero: {
@@ -42,6 +48,10 @@ export type Dictionary = {
       marketplaceNote: string;
       antibacterialBadge: string;
       scrollHint: string;
+      ctaShopee: string;
+      alsoOn: string;
+      slidesLabel: string;
+      slideLabel: string;
     };
     stats: {
       eyebrow: string;
@@ -58,6 +68,39 @@ export type Dictionary = {
     videos: {
       eyebrow: string;
       title: string;
+      subtitle: string;
+      playLabel: string;
+    };
+    rooms: {
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      productsUnit: string;
+      laundry: { name: string; desc: string };
+      bathroom: { name: string; desc: string };
+      kitchen: { name: string; desc: string };
+      home: { name: string; desc: string };
+    };
+    beforeAfter: {
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      before: string;
+      after: string;
+      sliderLabel: string;
+    };
+    featured: {
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+    };
+    dealer: {
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      points: string[];
+      ctaPrimary: string;
+      ctaSecondary: string;
     };
     catalog: {
       eyebrow: string;
@@ -97,6 +140,11 @@ export type Dictionary = {
     subtitle: string;
     buyShopee: string;
     buyTiktok: string;
+    buyLazada: string;
+    filterLabel: string;
+    filterAll: string;
+    empty: string;
+    productsUnit: string;
   };
   aboutPage: {
     eyebrow: string;
@@ -122,6 +170,10 @@ export type Dictionary = {
     title: string;
     empty: string;
     postFallbackTitle: string;
+    subtitle: string;
+    readMore: string;
+    backToList: string;
+    publishedOn: string;
   };
   activitiesPage: {
     eyebrow: string;
@@ -202,7 +254,12 @@ export type Dictionary = {
       message: string;
     };
     submit: string;
+    sending: string;
     sent: string;
+    phoneOrEmailHint: string;
+    phoneOrEmailError: string;
+    requiredMark: string;
+    mapLabel: string;
   };
   footer: {
     tagline: string;
@@ -214,6 +271,27 @@ export type Dictionary = {
     contactHeading: string;
     copyright: string;
     credit: string;
+    shopHeading: string;
+  };
+  floatingContact: {
+    open: string;
+    close: string;
+    phone: string;
+    zalo: string;
+    messenger: string;
+    tiktok: string;
+  };
+  notFoundPage: {
+    eyebrow: string;
+    title: string;
+    body: string;
+    home: string;
+    products: string;
+  };
+  errorPage: {
+    title: string;
+    body: string;
+    retry: string;
   };
   offices: {
     hcm: string;
@@ -235,5 +313,8 @@ export type Dictionary = {
     priceContact: string;
     ctaQuote: string;
     ctaCall: string;
+    buyTitle: string;
+    relatedTitle: string;
+    backToList: string;
   };
 };
