@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CONTENT_TAGS, invalidateContent } from "@/lib/content/cacheTags";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -59,6 +60,7 @@ export async function uploadSiteImage(key: string, _prev: SiteImageUploadState, 
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -82,6 +84,7 @@ export async function resetSiteImage(key: string): Promise<{ error: string | nul
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null };
@@ -141,6 +144,7 @@ export async function addSiteImageItem(listKey: string, _prev: SiteImageItemStat
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -183,6 +187,7 @@ export async function replaceSiteImageItem(
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null, success: true };
@@ -215,6 +220,7 @@ export async function deleteSiteImageItem(id: string, listKey: string): Promise<
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.images);
   revalidatePath("/admin/hinh-anh");
 
   return { error: null };

@@ -31,31 +31,27 @@ export type OrderCounts = {
 };
 
 /** Đếm thật bằng COUNT (head:true) — không SELECT hết rồi đếm tay, tránh bị
- * PostgREST cap 1000 dòng/query làm sai số với shop nhiều đơn. */
+ * PostgREST cap 1000 dòng/query làm sai số với shop nhiều đơn. 5 câu đếm chạy
+ * song song (trước đây chạy lần lượt, mỗi lần tải trang chờ 5 vòng mạng). */
 export async function getOrderStats(shopId: string): Promise<OrderCounts> {
   const supabase = createSalesAdminClient();
-  const counts = {} as Record<keyof typeof STATUS_GROUPS, number>;
+  const groups = Object.entries(STATUS_GROUPS) as [keyof typeof STATUS_GROUPS, readonly string[]][];
 
-  for (const [group, statuses] of Object.entries(STATUS_GROUPS) as [
-    keyof typeof STATUS_GROUPS,
-    readonly string[],
-  ][]) {
-    const { count, error } = await supabase
-      .from("tiktok_orders")
-      .select("*", { count: "exact", head: true })
-      .eq("shop_id", shopId)
-      .in("status", statuses as string[]);
+  const countWhere = async (statuses?: readonly string[]) => {
+    let q = supabase.from("tiktok_orders").select("*", { count: "exact", head: true }).eq("shop_id", shopId);
+    if (statuses) q = q.in("status", statuses as string[]);
+    const { count, error } = await q;
     if (error) throw error;
-    counts[group] = count ?? 0;
-  }
+    return count ?? 0;
+  };
 
-  const { count: total, error: totalErr } = await supabase
-    .from("tiktok_orders")
-    .select("*", { count: "exact", head: true })
-    .eq("shop_id", shopId);
-  if (totalErr) throw totalErr;
+  const [total, ...groupCounts] = await Promise.all([countWhere(), ...groups.map(([, statuses]) => countWhere(statuses))]);
+  const counts = {} as Record<keyof typeof STATUS_GROUPS, number>;
+  groups.forEach(([group], i) => {
+    counts[group] = groupCounts[i];
+  });
 
-  return { ...counts, total: total ?? 0 };
+  return { ...counts, total };
 }
 
 export type OrderListItem = {

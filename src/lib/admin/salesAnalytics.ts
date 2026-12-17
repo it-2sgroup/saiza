@@ -11,6 +11,9 @@ export type ProductSales = {
 
 export type SalesSummary = {
   windowDays: number;
+  /** True when some hour of the window held more rows than one request
+   * returns — the totals then miss those rows and the page says so. */
+  truncated: boolean;
   totalRevenue: number;
   totalOrders: number;
   byPlatform: { platform: "shopee" | "tiktok"; revenue: number; orders: number }[];
@@ -30,14 +33,42 @@ const NOT_REVENUE_STATUSES = new Set([
   "UNPAID",
 ]);
 
-// Bounded to the most recent rows for a given window — this page is a
-// capability demo (and a general sales overview), not an exhaustive report,
-// so it caps rows read per platform instead of paginating through months of
-// order history.
-const ROW_CAP = 3000;
+// PostgREST returns at most 1000 rows per request (the server's max-rows),
+// whatever .limit() asks for — the old ROW_CAP of 3000 silently read only the
+// first 1000. Instead of paging with .range() (which needs a stable order the
+// item tables cannot give: ordering by the embedded order's date does not
+// order the item rows), the time window itself is split: one request per
+// slice, and a slice whose exact count is larger than what came back is cut
+// in half until every slice fits. Small shops cost one request.
+const MIN_SLICE_MS = 60 * 60 * 1000;
+const SLICE_CONCURRENCY = 6;
 
-function daysAgoIso(days: number): string {
-  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+type SliceResult<T> = { rows: T[]; truncated: boolean };
+type SliceQuery<T> = (fromIso: string, toIso: string) => PromiseLike<{ data: T[] | null; count: number | null; error: unknown }>;
+
+async function fetchWindow<T>(query: SliceQuery<T>, fromMs: number, toMs: number): Promise<SliceResult<T>> {
+  const { data, count, error } = await query(new Date(fromMs).toISOString(), new Date(toMs).toISOString());
+  if (error) throw error;
+  const rows = data ?? [];
+  if ((count ?? rows.length) <= rows.length) return { rows, truncated: false };
+  if (toMs - fromMs <= MIN_SLICE_MS) return { rows, truncated: true };
+
+  const mid = fromMs + Math.floor((toMs - fromMs) / 2);
+  const [a, b] = await Promise.all([fetchWindow(query, fromMs, mid), fetchWindow(query, mid, toMs)]);
+  return { rows: [...a.rows, ...b.rows], truncated: a.truncated || b.truncated };
+}
+
+/** Runs async tasks with at most `limit` in flight. */
+async function inBatches<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += limit) {
+    out.push(...(await Promise.all(items.slice(i, i + limit).map(run))));
+  }
+  return out;
+}
+
+function daysAgoMs(days: number): number {
+  return Date.now() - days * 24 * 60 * 60 * 1000;
 }
 
 type ShopeeItemRow = {
@@ -72,44 +103,58 @@ function one<T>(v: T | T[] | null): T | null {
 
 export async function getSalesSummary(windowDays = 30): Promise<SalesSummary> {
   const sales = createSalesAdminClient();
-  const cutoff = daysAgoIso(windowDays);
+  const fromMs = daysAgoMs(windowDays);
+  const toMs = Date.now() + 60 * 1000;
 
-  const [shopeeRes, tiktokRes] = await Promise.all([
-    sales
-      .from("shopee_order_items")
-      .select(
-        "item_name, model_quantity_purchased, model_discounted_price, shops!inner(display_name), shopee_orders!inner(create_time, order_status)",
-      )
-      .gte("shopee_orders.create_time", cutoff)
-      .order("create_time", { ascending: false, foreignTable: "shopee_orders" })
-      .limit(ROW_CAP),
-    sales
-      .from("tiktok_order_items")
-      .select(
-        "product_id, quantity, unit_price, shops!inner(display_name), tiktok_orders!inner(created_at_tiktok, status)",
-      )
-      .gte("tiktok_orders.created_at_tiktok", cutoff)
-      .order("created_at_tiktok", { ascending: false, foreignTable: "tiktok_orders" })
-      .limit(ROW_CAP),
+  const [shopee, tiktok] = await Promise.all([
+    fetchWindow<ShopeeItemRow>(
+      (from, to) =>
+        sales
+          .from("shopee_order_items")
+          .select(
+            "item_name, model_quantity_purchased, model_discounted_price, shops!inner(display_name), shopee_orders!inner(create_time, order_status)",
+            { count: "exact" },
+          )
+          .gte("shopee_orders.create_time", from)
+          .lt("shopee_orders.create_time", to)
+          .limit(1000) as unknown as PromiseLike<{ data: ShopeeItemRow[] | null; count: number | null; error: unknown }>,
+      fromMs,
+      toMs,
+    ),
+    fetchWindow<TiktokItemRow>(
+      (from, to) =>
+        sales
+          .from("tiktok_order_items")
+          .select(
+            "product_id, quantity, unit_price, shops!inner(display_name), tiktok_orders!inner(created_at_tiktok, status)",
+            { count: "exact" },
+          )
+          .gte("tiktok_orders.created_at_tiktok", from)
+          .lt("tiktok_orders.created_at_tiktok", to)
+          .limit(1000) as unknown as PromiseLike<{ data: TiktokItemRow[] | null; count: number | null; error: unknown }>,
+      fromMs,
+      toMs,
+    ),
   ]);
 
-  const shopeeRows = (shopeeRes.data ?? []) as unknown as ShopeeItemRow[];
-  const tiktokRows = (tiktokRes.data ?? []) as unknown as TiktokItemRow[];
+  const shopeeRows = shopee.rows;
+  const tiktokRows = tiktok.rows;
 
   // tiktok_order_items.product_id has no FK to tiktok_products (plain text
   // column), so the display name needs a second lookup instead of an
-  // embedded select.
+  // embedded select — in chunks, so neither the URL nor the 1000-row cap
+  // is exceeded when a month has many different products.
   const productIds = Array.from(
     new Set(tiktokRows.map((r) => r.product_id).filter((id): id is string => !!id)),
   );
-  const { data: tiktokProducts } = productIds.length
-    ? await sales
-        .from("tiktok_products")
-        .select("tiktok_product_id, name")
-        .in("tiktok_product_id", productIds)
-    : { data: [] as { tiktok_product_id: string; name: string | null }[] };
+  const chunks: string[][] = [];
+  for (let i = 0; i < productIds.length; i += 200) chunks.push(productIds.slice(i, i + 200));
+  const productPages = await inBatches(chunks, SLICE_CONCURRENCY, async (ids) => {
+    const { data } = await sales.from("tiktok_products").select("tiktok_product_id, name").in("tiktok_product_id", ids);
+    return (data ?? []) as { tiktok_product_id: string; name: string | null }[];
+  });
   const productNameById = new Map(
-    (tiktokProducts ?? []).map((p) => [p.tiktok_product_id, p.name ?? p.tiktok_product_id]),
+    productPages.flat().map((p) => [p.tiktok_product_id, p.name ?? p.tiktok_product_id]),
   );
 
   const byKey = new Map<string, ProductSales>();
@@ -167,6 +212,7 @@ export async function getSalesSummary(windowDays = 30): Promise<SalesSummary> {
 
   return {
     windowDays,
+    truncated: shopee.truncated || tiktok.truncated,
     totalRevenue: shopeeRevenue + tiktokRevenue,
     totalOrders: shopeeOrders + tiktokOrders,
     byPlatform: [

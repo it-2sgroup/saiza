@@ -9,16 +9,21 @@ import {
 } from "react";
 
 type ToastKind = "success" | "error";
+type ToastAction = { label: string; onClick: () => void };
+type ToastOptions = { action?: ToastAction; durationMs?: number };
+
 type ToastItem = {
   id: number;
   kind: ToastKind;
   message: string;
   leaving: boolean;
+  action?: ToastAction;
+  durationMs: number;
 };
 
 type ToastContextValue = {
-  success: (message: string) => void;
-  error: (message: string) => void;
+  success: (message: string, options?: ToastOptions) => void;
+  error: (message: string, options?: ToastOptions) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -99,17 +104,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 
   const push = useCallback(
-    (kind: ToastKind, message: string) => {
+    (kind: ToastKind, message: string, options: ToastOptions = {}) => {
       const id = nextId.current++;
-      setToasts((prev) => [...prev, { id, kind, message, leaving: false }]);
-      setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
+      const durationMs = options.durationMs ?? AUTO_DISMISS_MS;
+      setToasts((prev) => [...prev, { id, kind, message, leaving: false, action: options.action, durationMs }]);
+      setTimeout(() => dismiss(id), durationMs);
     },
     [dismiss],
   );
 
   const value: ToastContextValue = {
-    success: (message) => push("success", message),
-    error: (message) => push("error", message),
+    success: (message, options) => push("success", message, options),
+    error: (message, options) => push("error", message, options),
   };
 
   return (
@@ -141,6 +147,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   <p className="flex-1 pt-0.5 text-[13.5px] leading-snug font-medium text-ink">
                     {t.message}
                   </p>
+                  {t.action && (
+                    <button
+                      type="button"
+                      className="admin-toast-action"
+                      onClick={() => {
+                        t.action?.onClick();
+                        dismiss(t.id);
+                      }}
+                    >
+                      {t.action.label}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => dismiss(t.id)}
@@ -165,7 +183,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     <div
                       className={`h-full origin-left ${styles.bar}`}
                       style={{
-                        animation: `toastCountdown ${AUTO_DISMISS_MS}ms linear forwards`,
+                        animation: `toastCountdown ${t.durationMs}ms linear forwards`,
                       }}
                     />
                   </div>

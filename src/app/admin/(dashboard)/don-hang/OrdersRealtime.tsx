@@ -4,7 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { btnClasses } from "../controls";
 import type { OrderCounts, OrderListItem } from "@/lib/admin/tiktokOrders";
 
-const POLL_MS = 30_000;
+// Polling replaced the old Server-Sent Events stream, which kept a 50-second
+// serverless function plus a server-side Realtime socket open per browser
+// tab. Now each visible tab asks /api/admin/orders every 15 s; a hidden tab
+// asks nothing, and errors back off (15 → 30 → 60 → 120 s) instead of
+// hammering a struggling server.
+const POLL_MS = 15_000;
+const MAX_BACKOFF_MS = 120_000;
 const TOAST_LIFETIME_MS = 30_000;
 const PAGE_SIZE = 50;
 
@@ -148,7 +154,7 @@ export function OrdersRealtime({
   const [orders, setOrders] = useState(initialOrders);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [hasMore, setHasMore] = useState(initialOrders.length >= PAGE_SIZE);
-  const [connStatus, setConnStatus] = useState<"connecting" | "ok" | "err">("connecting");
+  const [connStatus, setConnStatus] = useState<"connecting" | "ok" | "err">("ok");
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [toasts, setToasts] = useState<{ id: string; order: ToastOrder; reason: AlertTone; show: boolean }[]>([]);
   const [insertedTags, setInsertedTags] = useState<Map<string, AlertTone>>(new Map());
@@ -242,42 +248,18 @@ export function OrdersRealtime({
     };
   }, []);
 
-  async function refreshStats() {
-    try {
-      const res = await fetch(`/api/admin/orders?limit=${limit}`);
-      const json = await res.json();
-      if (!res.ok || !json.ok) return;
-      setStats(json.stats);
-      setOrders(json.orders);
-      setHasMore(json.orders.length >= limit);
-    } catch {
-      // bỏ qua, poll tiếp theo thử lại
-    }
-  }
-
-  // refreshStats đổi tham chiếu mỗi lần render (đóng gói `limit` hiện tại),
-  // nhưng effect mở EventSource chỉ chạy 1 lần lúc mount (deps rỗng) — nếu
-  // gọi thẳng `refreshStats` trong đó sẽ bị "đóng băng" mãi mãi giá trị
-  // `limit` lúc mount, sai sau khi bấm "Tải thêm". Dùng ref để luôn gọi
-  // đúng bản mới nhất.
-  const refreshStatsRef = useRef(refreshStats);
-  useEffect(() => {
-    refreshStatsRef.current = refreshStats;
+  // What the page already knows: order id → status, and the newest creation
+  // time seen. A poll result is compared against it to find orders that are
+  // really new (newer than anything seen — not older ones revealed by "Tải
+  // thêm") and orders that just switched to CANCELLED.
+  const knownRef = useRef<{ status: Map<string, string | null>; newest: number }>({
+    status: new Map(initialOrders.map((o) => [o.tiktok_order_id, o.status])),
+    newest: Math.max(0, ...initialOrders.map((o) => (o.created_at_tiktok ? Date.parse(o.created_at_tiktok) || 0 : 0))),
   });
-
-  /** Cập nhật tag trạng thái tại chỗ — dùng cho các lần đổi trạng thái
-   * KHÔNG phải "đơn mới"/"vừa hủy". Nếu đơn chưa nằm trong trang hiện tại
-   * (ngoài giới hạn limit) thì bỏ qua, để refreshStats()/poll tự đồng bộ sau. */
-  function applyStatusUpdate(order: ToastOrder) {
-    const item = toOrderListItem(order);
-    setOrders((prev) => {
-      const idx = prev.findIndex((o) => o.tiktok_order_id === item.tiktok_order_id);
-      if (idx === -1) return prev;
-      const next = [...prev];
-      next[idx] = item;
-      return next;
-    });
-  }
+  const limitRef = useRef(limit);
+  useEffect(() => {
+    limitRef.current = limit;
+  }, [limit]);
 
   function removeToast(id: string) {
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, show: false } : t)));
@@ -295,12 +277,9 @@ export function OrdersRealtime({
     setTimeout(() => removeToast(id), TOAST_LIFETIME_MS);
   }
 
-  /** Chèn lên đầu + gắn tag + hiệu ứng (đơn mới / vừa hủy). Các lần đổi
-   * trạng thái khác KHÔNG gọi hàm này — chỉ refreshStats() lo cập nhật âm
-   * thầm. */
+  /** Chèn lên đầu + gắn tag + hiệu ứng (đơn mới / vừa hủy). */
   function insertHistoryItem(order: ToastOrder, reason: AlertTone) {
     const item = toOrderListItem(order);
-    setOrders((prev) => [item, ...prev.filter((o) => o.tiktok_order_id !== item.tiktok_order_id)].slice(0, Math.max(limit, PAGE_SIZE)));
     setInsertedTags((prev) => new Map(prev).set(item.tiktok_order_id, reason));
     setTimeout(() => {
       setInsertedTags((prev) => {
@@ -311,52 +290,96 @@ export function OrdersRealtime({
     }, 1500);
   }
 
-  useEffect(() => {
-    const es = new EventSource("/api/admin/orders-stream");
+  function announce(order: OrderListItem, reason: AlertTone) {
+    const toastOrder: ToastOrder = { ...order, received_at: order.created_at_tiktok ?? undefined };
+    showToast(toastOrder, reason);
+    insertHistoryItem(toastOrder, reason);
+    setJumpKey((k) => k + 1);
+    if (soundEnabledRef.current) playAlertSound(reason);
+    if (window.Notification && Notification.permission === "granted") {
+      new Notification(reason === "cancelled" ? "Đơn bị hủy trên TikTok Shop" : "Đơn mới trên TikTok Shop", {
+        body: `#${order.tiktok_order_id} — ${statusLabel(order.status)}`,
+      });
+    }
+  }
 
-    es.addEventListener("ready", () => setConnStatus("ok"));
+  /** One poll: returns true when the request succeeded. */
+  async function refreshStats(): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/admin/orders?limit=${limitRef.current}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.ok) return false;
+      const nextOrders = json.orders as OrderListItem[];
 
-    es.addEventListener("new_order", (ev: MessageEvent) => {
-      try {
-        const order = JSON.parse(ev.data) as ToastOrder;
-
-        // TikTok gửi webhook cho MỌI lần đổi trạng thái (kể cả gửi lặp),
-        // không riêng lúc có đơn mới — is_new_order/alert_reason đã tính
-        // sẵn phía nguồn để lọc, tránh "Đơn mới" giả cho đơn cũ chỉ đổi
-        // trạng thái (vd DELIVERED → COMPLETED).
-        const reason: AlertTone | null = order.is_new_order
-          ? "new_order"
-          : order.alert_reason === "cancelled"
-            ? "cancelled"
-            : null;
-
-        if (reason) {
-          showToast(order, reason);
-          insertHistoryItem(order, reason);
-          setJumpKey((k) => k + 1);
-          if (soundEnabledRef.current) playAlertSound(reason);
-          if (window.Notification && Notification.permission === "granted") {
-            new Notification(reason === "cancelled" ? "Đơn bị hủy trên TikTok Shop" : "Đơn mới trên TikTok Shop", {
-              body: `#${order.tiktok_order_id} — ${statusLabel(order.status)}`,
-            });
-          }
-        } else {
-          applyStatusUpdate(order);
-        }
-        refreshStatsRef.current();
-      } catch {
-        // bỏ qua event lỗi định dạng
+      const known = knownRef.current;
+      const fresh: OrderListItem[] = [];
+      const cancelled: OrderListItem[] = [];
+      let newest = known.newest;
+      for (const o of nextOrders) {
+        const created = o.created_at_tiktok ? Date.parse(o.created_at_tiktok) || 0 : 0;
+        const before = known.status.get(o.tiktok_order_id);
+        if (before === undefined && created > known.newest) fresh.push(o);
+        else if (before !== undefined && before !== o.status && (o.status ?? "").toUpperCase() === "CANCELLED") cancelled.push(o);
+        known.status.set(o.tiktok_order_id, o.status);
+        if (created > newest) newest = created;
       }
-    });
+      known.newest = newest;
 
-    es.onerror = () => setConnStatus("err");
+      setStats(json.stats);
+      setOrders(nextOrders);
+      setHasMore(nextOrders.length >= limitRef.current);
+      // Oldest first, so the newest order ends up on top of the toast stack.
+      for (const o of [...fresh].reverse()) announce(o, "new_order");
+      for (const o of cancelled) announce(o, "cancelled");
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
-    const poll = setInterval(() => refreshStatsRef.current(), POLL_MS);
-    return () => {
-      es.close();
-      clearInterval(poll);
+  // refreshStats changes identity every render; the polling loop below is
+  // started once, so it always calls the latest version through this ref.
+  const refreshStatsRef = useRef(refreshStats);
+  useEffect(() => {
+    refreshStatsRef.current = refreshStats;
+  });
+
+  // Poll only while this tab is visible; back off after errors; catch up at
+  // once when the tab becomes visible again.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = POLL_MS;
+    let stopped = false;
+
+    const schedule = (ms: number) => {
+      clearTimeout(timer);
+      if (stopped || document.visibilityState !== "visible") return;
+      timer = setTimeout(tick, ms);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const tick = async () => {
+      const ok = await refreshStatsRef.current();
+      if (stopped) return;
+      setConnStatus(ok ? "ok" : "err");
+      delay = ok ? POLL_MS : Math.min(delay * 2, MAX_BACKOFF_MS);
+      schedule(delay);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        delay = POLL_MS;
+        clearTimeout(timer);
+        tick();
+      } else {
+        clearTimeout(timer);
+      }
+    };
+
+    schedule(POLL_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   async function loadMore() {
@@ -382,7 +405,7 @@ export function OrdersRealtime({
             connStatus === "ok" ? "bg-emerald-500" : connStatus === "err" ? "bg-red-500" : "bg-ink-2"
           }`}
         />
-        {connStatus === "ok" ? "Đã kết nối real-time" : connStatus === "err" ? "Mất kết nối — đang tự thử lại" : "Đang kết nối…"}
+        {connStatus === "ok" ? "Tự cập nhật mỗi 15 giây" : connStatus === "err" ? "Mất kết nối — đang tự thử lại" : "Đang kết nối…"}
         <button type="button" onClick={toggleFullscreen} className={btnClasses("secondary", "sm", "ml-auto")}>
           {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
         </button>

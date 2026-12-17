@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CONTENT_TAGS, invalidateContent } from "@/lib/content/cacheTags";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canPublish } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -38,6 +39,7 @@ export async function saveTextGroup(keys: string[], _prev: TextGroupFormState, f
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.text);
   revalidatePath("/admin/noi-dung");
 
   return { error: null, success: true };
@@ -60,6 +62,7 @@ export async function resetTextGroup(prefix: string): Promise<{ error: string | 
   });
 
   revalidatePath("/", "layout");
+  invalidateContent(CONTENT_TAGS.text);
   revalidatePath("/admin/noi-dung");
 
   return { error: null };

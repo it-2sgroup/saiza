@@ -1,6 +1,8 @@
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { canViewSalesAnalytics } from "@/lib/admin/permissions";
 import { getShopConnections } from "@/lib/admin/shopConnections";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 
 const PLATFORM_LABEL: Record<string, string> = {
   shopee: "Shopee",
@@ -19,7 +21,7 @@ function formatDateTime(iso: string | null): string {
 export default async function ShopConnectionsPage() {
   const profile = await getCurrentProfile();
   if (!profile || !(await canViewSalesAnalytics(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
+    return <NoPermission what="trang Kết nối shop" />;
   }
 
   const shops = await getShopConnections();
@@ -28,29 +30,28 @@ export default async function ShopConnectionsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-medium">Kết nối shop</h1>
-        <p className="text-sm text-ink-2">
-          Các shop đã được ủy quyền và đồng bộ đơn hàng về hệ thống (Shop connections).
-        </p>
-      </div>
+      <PageHeader
+        title="Kết nối shop"
+        description="Các shop đã được ủy quyền và đồng bộ đơn hàng về hệ thống (Shop connections)."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Kết nối shop" }]}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-card border border-line bg-card p-5">
+        <div className="rounded-xl border border-line bg-card p-5">
           <div className="text-xs font-semibold text-ink-2">Shop đang kết nối</div>
           <div className="mt-1 text-2xl font-semibold text-ink">{shops.length}</div>
         </div>
-        <div className="rounded-card border border-line bg-card p-5">
+        <div className="rounded-xl border border-line bg-card p-5">
           <div className="text-xs font-semibold text-ink-2">Thương hiệu / Seller</div>
           <div className="mt-1 text-2xl font-semibold text-ink">{brandCount}</div>
         </div>
-        <div className="rounded-card border border-line bg-card p-5">
+        <div className="rounded-xl border border-line bg-card p-5">
           <div className="text-xs font-semibold text-ink-2">Sàn TMĐT</div>
           <div className="mt-1 text-2xl font-semibold text-ink">{platformCount}</div>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-card border border-line bg-card">
+      <div className="overflow-hidden rounded-xl border border-line bg-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-wash text-xs font-semibold text-ink-2">
             <tr>

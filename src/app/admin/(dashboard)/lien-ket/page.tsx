@@ -1,4 +1,6 @@
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { PageHeader } from "../PageHeader";
+import { NoPermission } from "../NoPermission";
 import { canPublish } from "@/lib/admin/permissions";
 import { SITE_CONFIG_CATALOG, DEFAULT_SITE_CONFIG, getAllSiteConfigForAdmin } from "@/lib/content/site-config";
 import { ConfigGroupEditor, type ConfigGroupField } from "./ConfigGroupEditor";
@@ -8,7 +10,7 @@ type Group = { groupKey: string; groupLabel: string; fields: ConfigGroupField[];
 export default async function SiteConfigPage() {
   const profile = await getCurrentProfile();
   if (!profile || !(await canPublish(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
+    return <NoPermission what="mục Liên hệ & Liên kết" />;
   }
 
   const overrides = await getAllSiteConfigForAdmin();
@@ -34,12 +36,11 @@ export default async function SiteConfigPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-medium">Liên hệ & Liên kết</h1>
-        <p className="text-ink-2">
-          Số điện thoại, email, địa chỉ văn phòng, link mạng xã hội và các link ngoài khác dùng trên toàn website.
-        </p>
-      </div>
+      <PageHeader
+        title="Liên hệ & Liên kết"
+        description="Số điện thoại, email, địa chỉ văn phòng, link mạng xã hội và các link ngoài khác dùng trên toàn website."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Liên hệ & Liên kết" }]}
+      />
       <div className="flex flex-col gap-5">
         {[...byGroup.values()].map((group) => (
           <ConfigGroupEditor

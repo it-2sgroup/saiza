@@ -1,10 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
-import type { ProductFormState } from "./actions";
+import Link from "next/link";
+import { useActionState, useRef } from "react";
+import {
+  INITIAL_FORM_STATE,
+  PRODUCT_FIELDS,
+  productImageError,
+  productSchema,
+  readFormFields,
+  type FormState,
+} from "@/lib/admin/schemas";
+import { Btn, btnClasses, cardClasses, inputClasses, textareaClasses } from "../controls";
+import { AutosaveNote, DraftBanner, Field, fieldProps, useFormDraft, useValidatedForm } from "../formKit";
 
 type ProductRow = {
   id: string;
+  slug: string;
   image_url: string;
   brand: string;
   tag_vi: string;
@@ -38,12 +49,8 @@ type ProductRow = {
 
 type ProductFormProps = {
   product?: ProductRow;
-  action: (prevState: ProductFormState, formData: FormData) => Promise<ProductFormState>;
+  action: (prevState: FormState, formData: FormData) => Promise<FormState>;
 };
-
-const initialState: ProductFormState = { error: null };
-const fieldClasses =
-  "rounded-[14px] border border-line bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-all duration-300 ease-soft focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30";
 
 function BilingualRow({
   label,
@@ -53,6 +60,9 @@ function BilingualRow({
   defaultEn,
   textarea,
   rows,
+  errors,
+  required,
+  hint,
 }: {
   label: string;
   nameVi: string;
@@ -61,203 +71,138 @@ function BilingualRow({
   defaultEn?: string | null;
   textarea?: boolean;
   rows?: number;
+  errors: Record<string, string>;
+  required?: boolean;
+  hint?: string;
 }) {
-  const Field = textarea ? "textarea" : "input";
+  const render = (name: string, value?: string | null) =>
+    textarea ? (
+      <textarea {...fieldProps(name, errors)} rows={rows} defaultValue={value ?? ""} className={textareaClasses} />
+    ) : (
+      <input {...fieldProps(name, errors)} defaultValue={value ?? ""} className={inputClasses} />
+    );
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={nameVi} className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          {label} (VI)
-        </label>
-        <Field
-          id={nameVi}
-          name={nameVi}
-          rows={textarea ? rows : undefined}
-          defaultValue={defaultVi ?? ""}
-          className={textarea ? `resize-y ${fieldClasses}` : fieldClasses}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={nameEn} className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-          {label} (EN)
-        </label>
-        <Field
-          id={nameEn}
-          name={nameEn}
-          rows={textarea ? rows : undefined}
-          defaultValue={defaultEn ?? ""}
-          className={textarea ? `resize-y ${fieldClasses}` : fieldClasses}
-        />
-      </div>
+      <Field name={nameVi} label={`${label} — Tiếng Việt`} required={required} hint={hint} errors={errors}>
+        {render(nameVi, defaultVi)}
+      </Field>
+      <Field name={nameEn} label={`${label} — English`} required={required} errors={errors}>
+        {render(nameEn, defaultEn)}
+      </Field>
     </div>
   );
 }
 
 export function ProductForm({ product, action }: ProductFormProps) {
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useActionState(action, INITIAL_FORM_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft(formRef, `product:${product?.id ?? "new"}`);
+  const { errors, onSubmit, onInput } = useValidatedForm({
+    schema: productSchema,
+    toInput: (fd) => readFormFields(fd, PRODUCT_FIELDS),
+    state,
+    formAction,
+    successMessage: "Đã lưu sản phẩm.",
+    onSuccess: draft.clear,
+    extraCheck: (fd): Record<string, string> => {
+      const file = fd.get("image");
+      const message = productImageError(file instanceof File ? file : null, !product);
+      return message ? { image: message } : {};
+    },
+  });
+  const row = (props: Omit<Parameters<typeof BilingualRow>[0], "errors" | "defaultVi" | "defaultEn">) => (
+    <BilingualRow
+      {...props}
+      errors={errors}
+      defaultVi={product?.[props.nameVi as keyof ProductRow] as string | null | undefined}
+      defaultEn={product?.[props.nameEn as keyof ProductRow] as string | null | undefined}
+    />
+  );
 
   return (
-    <form action={formAction} className="flex max-w-[760px] flex-col gap-8">
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="image" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-            Ảnh sản phẩm{product ? " (để trống nếu không đổi)" : ""}
-          </label>
-          {product && (
-            <div className="mb-1 flex aspect-square w-32 items-center justify-center overflow-hidden rounded-2xl bg-wash">
-              {/* eslint-disable-next-line @next/next/no-img-element -- Storage/arbitrary host */}
-              <img src={product.image_url} alt="" className="h-full w-full object-contain" />
-            </div>
-          )}
-          <input
-            id="image"
-            name="image"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            required={!product}
-            className={fieldClasses}
-          />
-        </div>
+    <form ref={formRef} onSubmit={onSubmit} onInput={onInput} noValidate className="flex max-w-[880px] flex-col gap-5">
+      <DraftBanner offer={draft.offer} onRestore={draft.restore} onDiscard={draft.discard} />
 
-        <BilingualRow label="Nhãn" nameVi="tag_vi" nameEn="tag_en" defaultVi={product?.tag_vi} defaultEn={product?.tag_en} />
-        <BilingualRow
-          label="Tên sản phẩm"
-          nameVi="name_vi"
-          nameEn="name_en"
-          defaultVi={product?.name_vi}
-          defaultEn={product?.name_en}
-        />
-        <BilingualRow
-          label="Mô tả ngắn"
-          nameVi="desc_short_vi"
-          nameEn="desc_short_en"
-          defaultVi={product?.desc_short_vi}
-          defaultEn={product?.desc_short_en}
-          textarea
-          rows={2}
-        />
-        <BilingualRow
-          label="Mô tả đầy đủ"
-          nameVi="desc_long_vi"
-          nameEn="desc_long_en"
-          defaultVi={product?.desc_long_vi}
-          defaultEn={product?.desc_long_en}
-          textarea
-          rows={4}
-        />
-      </div>
-
-      <div className="flex flex-col gap-5 border-t border-line pt-6">
-        <h2 className="text-sm font-semibold">Trang chi tiết sản phẩm</h2>
-        <p className="-mt-3 text-xs text-ink-2">
-          Các mục dưới đây hiển thị trên trang chi tiết sản phẩm — để trống mục nào thì mục đó sẽ tự ẩn trên trang.
-        </p>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="brand" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-              Thương hiệu
-            </label>
-            <input id="brand" name="brand" defaultValue={product?.brand ?? "SAIZA"} className={fieldClasses} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="volume" className="text-xs tracking-[0.1em] text-ink-2 uppercase">
-              Dung tích
-            </label>
+      <section className={`${cardClasses} flex flex-col gap-5 p-6`} aria-labelledby="product-basic">
+        <h2 id="product-basic" className="text-[15px] font-semibold text-ink">
+          Thông tin chính
+        </h2>
+        <Field
+          name="image"
+          label={product ? "Ảnh sản phẩm (để trống nếu không đổi)" : "Ảnh sản phẩm"}
+          required={!product}
+          hint="JPEG, PNG hoặc WEBP, tối đa 5MB. Nên dùng ảnh nền trong suốt hoặc nền trắng."
+          errors={errors}
+        >
+          <div className="flex items-center gap-4">
+            {product && (
+              <div className="flex aspect-square w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Storage/arbitrary host */}
+                <img src={product.image_url} alt="Ảnh hiện tại" className="h-full w-full object-contain" />
+              </div>
+            )}
             <input
-              id="volume"
-              name="volume"
-              placeholder="Ví dụ: 500ml"
-              defaultValue={product?.volume ?? ""}
-              className={fieldClasses}
+              {...fieldProps("image", errors)}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className={`${inputClasses} py-2 file:mr-3 file:rounded-md file:border-0 file:bg-wash file:px-3 file:py-1 file:text-sm file:font-medium file:text-accent`}
             />
           </div>
+        </Field>
+        {row({ label: "Tên sản phẩm", nameVi: "name_vi", nameEn: "name_en", required: true })}
+        {row({ label: "Nhãn", nameVi: "tag_vi", nameEn: "tag_en", hint: "Chữ nhỏ hiện phía trên tên, ví dụ “Bán chạy”." })}
+        {row({ label: "Mô tả ngắn", nameVi: "desc_short_vi", nameEn: "desc_short_en", textarea: true, rows: 2 })}
+        {row({ label: "Mô tả đầy đủ", nameVi: "desc_long_vi", nameEn: "desc_long_en", textarea: true, rows: 4 })}
+      </section>
+
+      <section className={`${cardClasses} flex flex-col gap-5 p-6`} aria-labelledby="product-detail">
+        <div className="flex flex-col gap-1">
+          <h2 id="product-detail" className="text-[15px] font-semibold text-ink">
+            Trang chi tiết sản phẩm
+          </h2>
+          <p className="text-[13px] text-ink-2">Để trống mục nào thì mục đó tự ẩn trên trang chi tiết.</p>
         </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field name="brand" label="Thương hiệu" errors={errors}>
+            <input {...fieldProps("brand", errors)} defaultValue={product?.brand ?? "SAIZA"} className={inputClasses} />
+          </Field>
+          <Field name="volume" label="Dung tích" hint="Ví dụ: 500ml" errors={errors}>
+            <input {...fieldProps("volume", errors)} defaultValue={product?.volume ?? ""} className={inputClasses} />
+          </Field>
+        </div>
+        {row({ label: "Giá (hiển thị)", nameVi: "price_label_vi", nameEn: "price_label_en" })}
+        {row({ label: "Tính năng", nameVi: "features_vi", nameEn: "features_en", textarea: true, rows: 3, hint: "Mỗi dòng một tính năng." })}
 
-        <BilingualRow
-          label="Giá (hiển thị)"
-          nameVi="price_label_vi"
-          nameEn="price_label_en"
-          defaultVi={product?.price_label_vi}
-          defaultEn={product?.price_label_en}
-        />
-        <BilingualRow
-          label="Tính năng (mỗi dòng một tính năng)"
-          nameVi="features_vi"
-          nameEn="features_en"
-          defaultVi={product?.features_vi}
-          defaultEn={product?.features_en}
-          textarea
-          rows={3}
-        />
+        <h3 className="-mb-1 text-[13px] font-semibold text-ink-2">Bảng thông số</h3>
+        {row({ label: "Đặc điểm sản phẩm", nameVi: "product_type_vi", nameEn: "product_type_en" })}
+        {row({ label: "Hình thức sản phẩm", nameVi: "form_vi", nameEn: "form_en" })}
+        {row({ label: "Hạn sử dụng", nameVi: "shelf_life_vi", nameEn: "shelf_life_en" })}
+        {row({ label: "Mùi hương", nameVi: "scent_vi", nameEn: "scent_en" })}
+        {row({ label: "Thành phần", nameVi: "ingredients_vi", nameEn: "ingredients_en", textarea: true, rows: 2 })}
+        {row({ label: "Hướng dẫn sử dụng", nameVi: "usage_vi", nameEn: "usage_en", textarea: true, rows: 4, hint: "Mỗi dòng một bước." })}
+        {row({ label: "Lưu ý", nameVi: "notes_vi", nameEn: "notes_en", textarea: true, rows: 3, hint: "Mỗi dòng một mục." })}
+      </section>
 
-        <h3 className="-mb-1 text-xs font-semibold tracking-[0.1em] text-ink-2 uppercase">Bảng thông số</h3>
-        <BilingualRow
-          label="Đặc điểm sản phẩm"
-          nameVi="product_type_vi"
-          nameEn="product_type_en"
-          defaultVi={product?.product_type_vi}
-          defaultEn={product?.product_type_en}
-        />
-        <BilingualRow
-          label="Hình thức sản phẩm"
-          nameVi="form_vi"
-          nameEn="form_en"
-          defaultVi={product?.form_vi}
-          defaultEn={product?.form_en}
-        />
-        <BilingualRow
-          label="Hạn sử dụng"
-          nameVi="shelf_life_vi"
-          nameEn="shelf_life_en"
-          defaultVi={product?.shelf_life_vi}
-          defaultEn={product?.shelf_life_en}
-        />
-        <BilingualRow
-          label="Mùi hương"
-          nameVi="scent_vi"
-          nameEn="scent_en"
-          defaultVi={product?.scent_vi}
-          defaultEn={product?.scent_en}
-        />
-        <BilingualRow
-          label="Thành phần"
-          nameVi="ingredients_vi"
-          nameEn="ingredients_en"
-          defaultVi={product?.ingredients_vi}
-          defaultEn={product?.ingredients_en}
-          textarea
-          rows={2}
-        />
+      {product && (
+        <a href={`/san-pham/${product.slug}`} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-medium text-accent hover:underline">
+          Xem trước trên website ↗
+        </a>
+      )}
 
-        <BilingualRow
-          label="Hướng dẫn sử dụng (mỗi dòng một bước)"
-          nameVi="usage_vi"
-          nameEn="usage_en"
-          defaultVi={product?.usage_vi}
-          defaultEn={product?.usage_en}
-          textarea
-          rows={4}
-        />
-        <BilingualRow
-          label="Lưu ý (mỗi dòng một mục)"
-          nameVi="notes_vi"
-          nameEn="notes_en"
-          defaultVi={product?.notes_vi}
-          defaultEn={product?.notes_en}
-          textarea
-          rows={3}
-        />
+      {state.error && state.fieldErrors && (
+        <p role="alert" className="text-sm font-medium text-red-600">
+          {state.error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Btn type="submit" variant="primary" disabled={pending}>
+          {pending ? "Đang lưu…" : "Lưu sản phẩm"}
+        </Btn>
+        <Link href="/admin/san-pham" className={btnClasses("ghost")}>
+          Huỷ
+        </Link>
+        <AutosaveNote />
       </div>
-
-      {state.error && <p className="text-sm font-medium text-red-600">{state.error}</p>}
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-fit cursor-pointer rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition-colors duration-300 ease-soft hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {pending ? "Đang lưu..." : "Lưu sản phẩm"}
-      </button>
     </form>
   );
 }

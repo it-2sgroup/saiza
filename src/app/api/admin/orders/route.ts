@@ -5,7 +5,9 @@ import { getOrderList, getOrderStats, ZENSIP_SHOP_ID } from "@/lib/admin/tiktokO
 
 /**
  * Trả về {stats, orders} cho trang /admin/don-hang — dùng cho nút "Tải thêm"
- * và polling định kỳ phía client.
+ * và polling 15 giây/lần phía client (chỉ khi tab đang hiển thị). Thay cho
+ * route SSE orders-stream cũ (giữ 1 function 50 giây + 1 socket Realtime
+ * phía server cho mỗi tab đang mở).
  */
 export const runtime = "nodejs";
 
@@ -27,7 +29,7 @@ export async function GET(request: Request) {
       getOrderStats(ZENSIP_SHOP_ID),
       getOrderList(ZENSIP_SHOP_ID, limit),
     ]);
-    return NextResponse.json({ ok: true, stats, orders });
+    return NextResponse.json({ ok: true, stats, orders }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("[admin/orders] lỗi:", err);
     return NextResponse.json({ error: "Không lấy được dữ liệu đơn hàng." }, { status: 500 });

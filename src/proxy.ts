@@ -71,9 +71,15 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() verifies the session JWT (locally against the project's
+  // signing keys when they are asymmetric, otherwise via the Auth server) and
+  // refreshes an expired session like getUser() did, without a network
+  // round-trip on every admin click. This is only the redirect gate: Proxy is
+  // not an authorization boundary (see the Next.js proxy docs), so every
+  // admin page, Server Action and Route Handler still checks the signed-in
+  // user itself through getCurrentProfile() and the capability helpers.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims?.sub ? { id: claimsData.claims.sub } : null;
 
   const isLoginRoute = pathname === "/admin/login";
   // Invite links land here with the session only established client-side
