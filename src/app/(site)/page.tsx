@@ -1,49 +1,78 @@
+import type { Metadata } from "next";
 import { Hero } from "@/components/home/Hero";
-import { StatsBar } from "@/components/home/StatsBar";
-import { TrustStrip } from "@/components/home/TrustStrip";
-import { ProductVideos } from "@/components/home/ProductVideos";
-import { ProductCarousel } from "@/components/home/ProductCarousel";
-import { WhyUs } from "@/components/home/WhyUs";
-import { KolSection } from "@/components/home/KolSection";
+import { ProofStrip } from "@/components/home/ProofStrip";
+import { RoomsBento } from "@/components/home/RoomsBento";
+import { BeforeAfterSection } from "@/components/home/BeforeAfterSection";
+import { FeaturedProducts } from "@/components/home/FeaturedProducts";
+import { VideosAndKol } from "@/components/home/VideosAndKol";
+import { DealerCta } from "@/components/home/DealerCta";
 import { NewsPreview } from "@/components/home/NewsPreview";
-import { OfficeLocationsSection } from "@/components/home/OfficeLocationsSection";
-import { WaveDivider } from "@/components/ui/WaveDivider";
-import { createClient } from "@/lib/supabase/server";
-import type { NewsPost } from "@/lib/admin/types";
-import { getHeroSlides, getWhyUsImage, getKolList } from "@/lib/content/site-images";
+import { JsonLd } from "@/components/shared/JsonLd";
+import { shopLinks } from "@/components/products/shops";
+import { getI18n } from "@/lib/i18n/server";
+import { getBeforeAfterPairs, getHeroSlides, getKolList, getLogoUrls, getPartnersCtaImage } from "@/lib/content/site-images";
 import { getPublicProducts } from "@/lib/content/products";
-import { getOfficesConfig, getSiteConfig } from "@/lib/content/site-config";
+import { getSiteConfig } from "@/lib/content/site-config";
+import { getPublishedNews } from "@/lib/content/posts";
+import { SITE_NAME, SITE_URL, absoluteUrl, pageMetadata } from "@/lib/content/seo";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return pageMetadata({ title: t.meta.title, description: t.meta.description, path: "/", absoluteTitle: true });
+}
 
 export default async function HomePage() {
-  const supabase = await createClient();
-  const [{ data }, heroSlides, whyUsImage, kolList, products, offices, config] = await Promise.all([
-    supabase
-      .from("news_posts")
-      .select("*")
-      .eq("status", "published")
-      .order("published_at", { ascending: false })
-      .limit(4),
+  const [{ t, locale }, slides, pairs, kols, dealerImage, products, config, news, logos] = await Promise.all([
+    getI18n(),
     getHeroSlides(),
-    getWhyUsImage(),
+    getBeforeAfterPairs(),
     getKolList(),
+    getPartnersCtaImage(),
     getPublicProducts(),
-    getOfficesConfig(),
     getSiteConfig(),
+    getPublishedNews(),
+    getLogoUrls(),
   ]);
+
+  const sameAs = [config.facebookUrl, config.tiktokUrl, config.zaloUrl, config.shopeeUrl, config.tiktokShopUrl, config.lazadaUrl]
+    .filter((url) => url.startsWith("https://"))
+    .filter((url, i, all) => all.indexOf(url) === i);
 
   return (
     <>
-      <Hero slides={heroSlides} />
-      <StatsBar />
-      <WaveDivider topClassName="bg-ink" fill="var(--color-card)" />
-      <TrustStrip />
-      <ProductVideos videoIds={config.videoIds} />
-      <ProductCarousel products={products} />
-      <WhyUs imageUrl={whyUsImage} />
-      <WaveDivider topClassName="bg-ink" fill="var(--color-paper)" />
-      <KolSection kolList={kolList} />
-      <NewsPreview posts={(data ?? []) as NewsPost[]} />
-      <OfficeLocationsSection offices={offices} />
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: SITE_NAME,
+          url: SITE_URL,
+          logo: absoluteUrl(logos.dark),
+          description: t.meta.description,
+          email: config.email,
+          telephone: config.phone,
+          address: [config.office1Address, config.office2Address].filter(Boolean).map((streetAddress) => ({
+            "@type": "PostalAddress",
+            streetAddress,
+            addressCountry: "VN",
+          })),
+          contactPoint: {
+            "@type": "ContactPoint",
+            telephone: config.phone,
+            contactType: "customer service",
+            areaServed: "VN",
+            availableLanguage: ["Vietnamese"],
+          },
+          sameAs,
+        }}
+      />
+      <Hero t={t} slides={slides} config={config} />
+      <ProofStrip t={t} locale={locale} />
+      <RoomsBento t={t} products={products} />
+      <BeforeAfterSection t={t} pairs={pairs} />
+      <FeaturedProducts t={t} locale={locale} products={products} shops={shopLinks(config, t)} />
+      <VideosAndKol t={t} videoIds={config.videoIds} kols={kols} />
+      <DealerCta t={t} image={dealerImage} phone={config.phone} />
+      <NewsPreview t={t} locale={locale} posts={news} />
     </>
   );
 }
