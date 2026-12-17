@@ -1,17 +1,20 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canPublish } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { PageHeader } from "../../PageHeader";
+import { NoPermission } from "../../NoPermission";
 import { ProductForm } from "../ProductForm";
 import { createProduct } from "../actions";
 
 export default async function NewProductPage() {
-  const profile = await getCurrentProfile();
-  if (!profile || !(await canPublish(profile.role))) {
-    return <p className="text-ink-2">Bạn không có quyền truy cập trang này.</p>;
-  }
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canPublish) return <NoPermission what="trang thêm sản phẩm" />;
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-medium">Thêm sản phẩm</h1>
+    <div>
+      <PageHeader
+        title="Thêm sản phẩm"
+        description="Sản phẩm hiện trên website ngay khi lưu."
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Sản phẩm", href: "/admin/san-pham" }, { label: "Thêm sản phẩm" }]}
+      />
       <ProductForm action={createProduct} />
     </div>
   );

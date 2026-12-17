@@ -1,16 +1,20 @@
-import { getCurrentProfile } from "@/lib/supabase/profile";
-import { canPublish } from "@/lib/admin/permissions";
+import { getMyCapabilities } from "@/lib/admin/capabilities";
+import { PageHeader } from "../../PageHeader";
+import { NoPermission } from "../../NoPermission";
 import { JobForm } from "../JobForm";
 import { createJobPost } from "../actions";
 
 export default async function NewJobPostPage() {
-  const profile = await getCurrentProfile();
-  if (!profile) return null;
+  const session = await getMyCapabilities();
+  if (!session || !session.caps.canContent) return <NoPermission what="mục Tuyển dụng" />;
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-medium">Đăng tin tuyển dụng</h1>
-      <JobForm allowPublish={await canPublish(profile.role)} action={createJobPost} />
+    <div>
+      <PageHeader
+        title="Thêm tin tuyển dụng"
+        crumbs={[{ label: "Tổng quan", href: "/admin" }, { label: "Tuyển dụng", href: "/admin/tuyen-dung" }, { label: "Thêm tin" }]}
+      />
+      <JobForm allowPublish={session.caps.canPublish} action={createJobPost} />
     </div>
   );
 }
