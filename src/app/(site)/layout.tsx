@@ -22,6 +22,10 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: vi.meta.title,
   description: vi.meta.description,
+  // Xác minh miền saiza.vn trong Meta Business Manager. Không xoá thẻ sau khi đã xác minh.
+  verification: {
+    other: { "facebook-domain-verification": "53wqermi1g55tw11usrdzqvitf1rjq" },
+  },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
